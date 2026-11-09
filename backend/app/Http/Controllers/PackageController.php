@@ -21,6 +21,27 @@ class PackageController extends CrudController
 {
     protected string $model = Package::class;
 
+    /**
+     * Global package totals, independent of list pagination.
+     */
+    public function summary()
+    {
+        $totals = DB::table('packages')
+            ->selectRaw('
+                COUNT(*) AS total_packages,
+                COALESCE(SUM(total_cbm), 0) AS total_cbm,
+                COALESCE(SUM(total_weight), 0) AS total_weight
+            ')
+            ->first();
+
+        return $this->ok([
+            'total_packages' => (int) $totals->total_packages,
+            'total_cbm' => (string) $totals->total_cbm,
+            'total_weight' => (string) $totals->total_weight,
+        ]);
+    }
+
+
     protected array $rules = [
         'code'             => 'nullable|string',
         'tracking_number'  => 'nullable|string',
@@ -619,6 +640,15 @@ class PackageController extends CrudController
      */
     public function syncChina(Request $request)
     {
+        // Fail closed for API, frontend and manual China sync.
+        if (!config('hfl_erpnext_auto.china_sync_enabled', false)) {
+            return $this->fail(
+                'China sync is temporarily disabled while ERPNext data protection is active.',
+                [],
+                503
+            );
+        }
+
         $started = now();
         try {
             $result = app(ChinaWayBillService::class)->queryAll(
@@ -807,7 +837,7 @@ class PackageController extends CrudController
                 $row['pricing_type']
                 ?? $row['pricingType']
                 ?? $existing?->pricing_type
-                ?? 'GC',
+                ?? null,
 
             'from_warehouse' =>
                 $row['from_warehouse']
@@ -947,7 +977,7 @@ class PackageController extends CrudController
 
         $pricingType =
             strtoupper(
-                (string) ($data['pricing_type'] ?? 'GC')
+                (string) ($data['pricing_type'] ?? '')
             );
 
         $origin =
@@ -1024,23 +1054,29 @@ class PackageController extends CrudController
         } else {
 
             /*
-             * No pricing found.
-             *
-             * Do NOT invent a rate.
+             * Never retain stale pricing when cargo type
+             * is not confirmed as GC or SC.
              */
-            $data['pricing_id'] =
-                $data['pricing_id'] ?? null;
+            if (!in_array($pricingType, ['GC', 'SC'], true)) {
+                $data['pricing_id'] = null;
+                $data['pricing_rate_type'] = null;
+                $data['shipping_rate'] = 0;
+            } else {
+                /*
+                 * Preserve existing behavior for
+                 * explicitly classified cargo.
+                 */
+                $data['pricing_id'] =
+                    $data['pricing_id'] ?? null;
 
-            $data['pricing_rate_type'] =
-                $data['pricing_rate_type']
-                ?? 'CBM';
+                $data['pricing_rate_type'] =
+                    $data['pricing_rate_type'] ?? 'CBM';
 
-            $data['shipping_rate'] =
-                $data['shipping_rate']
-                ?? 0;
+                $data['shipping_rate'] =
+                    $data['shipping_rate'] ?? 0;
+            }
 
-            $data['shipping_cost'] =
-                0;
+            $data['shipping_cost'] = 0;
         }
 
         $fees =
@@ -1067,7 +1103,7 @@ class PackageController extends CrudController
             $shippingMode ?: ($data['shipping_mode'] ?? 'LAND');
 
         $data['pricing_type'] =
-            $pricingType ?: 'GC';
+            in_array($pricingType, ['GC', 'SC'], true) ? $pricingType : null;
 
         return $data;
     }

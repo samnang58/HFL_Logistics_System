@@ -300,13 +300,13 @@ export default function PricingBillingControlCenter() {
 
       const params = {
         shipping_mode: detail.shippingMode,
-        pricing_type: detail.pricing_type || 'GC',
+        pricing_type: detail.pricing_type,
         origin: detail.fromWarehouse || '',
         destination:
           detail.toWarehouse || DESTINATION,
       };
 
-      if (params.origin && params.destination) {
+      if (params.origin && params.destination && ['GC', 'SC'].includes(params.pricing_type)) {
         try {
           const response = await apiClient.get(
             '/pricing/find',
@@ -750,7 +750,7 @@ export default function PricingBillingControlCenter() {
       </div>
 
       {/* MAIN CONTENT */}
-      <div className="grid xl:grid-cols-[1.15fr_.85fr] gap-5">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] [&>*]:min-w-0">
         {/* PACKAGE LIST */}
         <Card>
           <div className="p-4 border-b">
@@ -771,8 +771,8 @@ export default function PricingBillingControlCenter() {
             </div>
           </div>
 
-          <div className="overflow-auto max-h-[620px]">
-            <table className="w-full text-sm">
+          <div className="min-w-0 max-w-full overflow-auto max-h-[620px]">
+            <table className="w-full min-w-[980px] table-fixed text-sm [&_td]:break-words">
               <thead className="bg-slate-50 sticky top-0">
                 <tr>
                   {[
@@ -823,7 +823,7 @@ export default function PricingBillingControlCenter() {
 
                     <td className="p-3">
                       {p.shippingMode} /{' '}
-                      {p.pricing_type || 'GC'}
+                      {p.pricing_type || 'Unclassified'}
                     </td>
 
                     <td className="p-3">
@@ -900,7 +900,7 @@ export default function PricingBillingControlCenter() {
 
                     <b>
                       {selected.shippingMode} /{' '}
-                      {selected.pricing_type || 'GC'}
+                      {selected.pricing_type || 'Unclassified'}
                     </b>
                   </div>
 

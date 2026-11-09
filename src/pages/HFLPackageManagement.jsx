@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import LegacyPackageBrowser from "../components/LegacyPackageBrowser.jsx";
 import LegacyPackageInlineRows from "../components/LegacyPackageInlineRows.jsx";
@@ -11,7 +11,8 @@ import { formatHflDateTime } from '../utils/dateTime.js';
 import { ProductThumb } from '../components/ProductImages.jsx';
 import {
   createPackage,
-  listPackages,
+  listPackagesPage,
+  getPackageSummary,
   updatePackage,
   syncChinaPackages,
   listChinaSyncLogs,
@@ -458,18 +459,65 @@ function LiveHFLPackageManagement() {
   const [syncResult, setSyncResult] = useState(null);
   const [logs, setLogs] = useState([]);
   const [historicalTotal, setHistoricalTotal] = useState(0);
+  const [packageSummary, setPackageSummary] = useState(null);
+  const [summaryError, setSummaryError] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageInfo, setPageInfo] = useState({
+    currentPage: 1,
+    lastPage: 1,
+    total: 0,
+  });
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
+
     setLoading(true);
     setError("");
-    try {
-      setPackages(await listPackages(filters));
-    } catch (e) {
-      setError(e?.message || "Unable to load packages. Check API authentication.");
-    } finally {
-      setLoading(false);
+
+    const [rows, summary] = await Promise.allSettled([
+      listPackagesPage({ ...filters, page }),
+      getPackageSummary(),
+    ]);
+
+    if (requestId !== loadSequence.current) return;
+
+    if (rows.status === "fulfilled") {
+      setPackages(rows.value.rows);
+      setPageInfo({
+        currentPage: rows.value.currentPage,
+        lastPage: rows.value.lastPage,
+        total: rows.value.total,
+      });
+    } else {
+      setPackages([]);
+      setPageInfo({
+        currentPage: 1,
+        lastPage: 1,
+        total: 0,
+      });
+      setError(
+        rows.reason?.message ||
+        "Unable to load packages. Check API authentication."
+      );
     }
-  }, [filters]);
+
+    if (summary.status === "fulfilled") {
+      setPackageSummary(summary.value);
+      setSummaryError("");
+    } else {
+      setPackageSummary(null);
+      setSummaryError("Database totals unavailable.");
+    }
+
+    setLoading(false);
+  }, [filters, page]);
+
+  useEffect(() => { setPage(1); }, [
+    filters.search,
+    filters.status,
+    filters.shippingMode,
+  ]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { listChinaSyncLogs().then(setLogs).catch(() => setLogs([])); }, [syncResult]);
@@ -560,7 +608,7 @@ function LiveHFLPackageManagement() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-        <Stat icon={Package} title="All Packages" value={counts.all + historicalTotal} onClick={() => setView("all")} />
+        <Stat icon={Package} title="All Packages (Database)" value={packageSummary ? packageSummary.totalPackages.toLocaleString("en-US") : "—"} onClick={() => setView("all")} />
         <Stat icon={Warehouse} title="China Warehouse" value={counts.china} color="amber" onClick={() => setView("china")} />
         <Stat icon={Ship} title="In Transit" value={counts.transit} onClick={() => setView("transit")} />
         <Stat icon={Building2} title="Cambodia" value={counts.cambodia} color="emerald" onClick={() => setView("cambodia")} />
@@ -569,14 +617,39 @@ function LiveHFLPackageManagement() {
         <Stat icon={AlertTriangle} title="Exceptions" value={counts.exception} color="red" onClick={() => setView("exception")} />
       </div>
 
+      <div className="text-xs text-slate-500">
+        Status groups and package rows show loaded records only.
+        Database totals include all operational packages.
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Current Volume</div>
-          <div className="mt-1 text-2xl font-bold text-blue-700">{totalCbm.toFixed(3)} m³</div>
-          <div className="mt-1 text-xs text-slate-400">{totalWeight.toFixed(2)} KG across loaded records</div>
+          <div className="text-xs text-slate-500">Total Volume (Database)</div>
+          <div className="mt-1 text-2xl font-bold text-blue-700">
+            {packageSummary
+              ? packageSummary.totalCbm.toLocaleString("en-US", {
+                  minimumFractionDigits: 3,
+                  maximumFractionDigits: 3,
+                }) + " m³"
+              : "—"}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {packageSummary
+              ? packageSummary.totalWeight.toLocaleString("en-US", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }) + " KG across " +
+                packageSummary.totalPackages.toLocaleString("en-US") +
+                " database packages"
+              : (summaryError || "Loading database totals...")}
+          </div>
+          <div className="mt-1 text-xs text-slate-400">
+            Loaded page: {totalCbm.toFixed(3)} m³ /
+            {" "}{totalWeight.toFixed(2)} KG
+          </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Operational Queue</div>
+          <div className="text-xs text-slate-500">Operational Queue (Loaded)</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{counts.china + counts.cambodia + counts.delivery}</div>
           <div className="mt-1 text-xs text-slate-400">Packages requiring operational attention</div>
         </div>
@@ -644,8 +717,15 @@ function LiveHFLPackageManagement() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="min-w-[1250px] w-full text-sm">
+        <div className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[1540px] table-fixed text-sm [&_td]:break-words">
+            <colgroup>
+              {[180, 150, 180, 95, 90, 110, 140, 85, 210, 205, 95].map(
+                (width, index) => (
+                  <col key={index} style={{ width: `${width}px` }} />
+                )
+              )}
+            </colgroup>
             <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
               <tr>
                 {["Package", "Customer", "Goods", "Qty / Box", "CBM", "Weight", "Route", "Mode", "Status", "Next Action", ""].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}
@@ -721,6 +801,43 @@ function LiveHFLPackageManagement() {
         </div>
 
         {loading && <EmptyState loading />}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3">
+          <div className="text-sm text-slate-600">
+            <div className="font-semibold">
+              Operational Packages
+            </div>
+            <div className="text-xs text-slate-500">
+              {pageInfo.total > 0
+                ? `Showing ${(pageInfo.currentPage - 1) * 100 + 1}–${Math.min(pageInfo.currentPage * 100, pageInfo.total)} of ${pageInfo.total.toLocaleString("en-US")}`
+                : "No operational packages on this page"}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={loading || page <= 1}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+
+            <span className="text-sm font-semibold text-slate-700">
+              Page {pageInfo.currentPage} of {pageInfo.lastPage}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={loading || page >= pageInfo.lastPage}
+              className="rounded-lg border border-blue-200 bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </div>
 
       <Modal open={modal} onClose={() => { setModal(false); setEditing(null); }} editing={editing} onSubmit={save} busy={busy} onPhotosChanged={load} />

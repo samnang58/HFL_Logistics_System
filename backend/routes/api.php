@@ -199,6 +199,9 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::middleware('permission:packages.view')->group(function () {
+            // Keep this before the dynamic packages/{id} route.
+            Route::get('/packages/summary', [PackageController::class, 'summary']);
+
             Route::apiResource('packages', PackageController::class)
                 ->only(['index', 'show']);
         });
