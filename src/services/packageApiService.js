@@ -2,6 +2,33 @@ import apiClient from '../api/apiClient.js';
 
 const unwrap = (payload) => payload?.data ?? payload ?? {};
 
+export async function getPackageSummary() {
+  const data = unwrap(await apiClient.get('/packages/summary'));
+
+  if (
+    data?.total_packages == null ||
+    data?.total_cbm == null ||
+    data?.total_weight == null
+  ) {
+    throw new Error('Package database totals are unavailable.');
+  }
+
+  const result = {
+    totalPackages: Number(data.total_packages),
+    totalCbm: Number(data.total_cbm),
+    totalWeight: Number(data.total_weight),
+  };
+
+  if (
+    !Object.values(result).every(Number.isFinite) ||
+    Object.values(result).some((value) => value < 0)
+  ) {
+    throw new Error('Invalid package database totals.');
+  }
+
+  return result;
+}
+
 export async function listPackages(filters = {}) {
   const params = {
     search: filters.search || undefined,
@@ -12,6 +39,47 @@ export async function listPackages(filters = {}) {
   const payload = unwrap(await apiClient.get('/packages', params));
   const rows = Array.isArray(payload) ? payload : (payload?.data || []);
   return rows.map(normalizePackage);
+}
+
+export async function listPackagesPage(filters = {}) {
+  const params = {
+    search: filters.search || undefined,
+    status: filters.status && filters.status !== 'All Status'
+      ? filters.status : undefined,
+    shipping_mode: filters.shippingMode &&
+      filters.shippingMode !== 'All Modes'
+      ? filters.shippingMode : undefined,
+    per_page: 100,
+    page: filters.page || 1,
+  };
+
+  const payload = unwrap(await apiClient.get('/packages', params));
+
+  if (!payload || !Array.isArray(payload.data)) {
+    throw new Error('Invalid package pagination response.');
+  }
+
+  const currentPage = Number(payload.current_page);
+  const lastPage = Number(payload.last_page);
+  const total = Number(payload.total);
+
+  if (
+    !Number.isInteger(currentPage) ||
+    !Number.isInteger(lastPage) ||
+    !Number.isInteger(total) ||
+    currentPage < 1 ||
+    lastPage < 1 ||
+    total < 0
+  ) {
+    throw new Error('Invalid package pagination metadata.');
+  }
+
+  return {
+    rows: payload.data.map(normalizePackage),
+    currentPage,
+    lastPage,
+    total,
+  };
 }
 
 export async function getPackage(id) {
@@ -177,8 +245,8 @@ export function normalizePackage(p = {}) {
     ],
     quantity: Number(p.quantity ?? 0),
     shippingMode: p.shipping_mode ?? p.shippingMode ?? '',
-    pricingType: p.pricing_type ?? p.pricingType ?? 'GC',
-    pricing_type: p.pricing_type ?? p.pricingType ?? 'GC',
+    pricingType: p.pricing_type ?? p.pricingType ?? null,
+    pricing_type: p.pricing_type ?? p.pricingType ?? null,
     pricing_id: p.pricing_id ?? p.pricingId ?? null,
     pricing_rate_type: p.pricing_rate_type ?? p.pricingRateType ?? null,
     shipping_rate: Number(p.shipping_rate ?? p.shippingRate ?? 0),

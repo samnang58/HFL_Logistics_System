@@ -510,8 +510,16 @@ class InvoiceController extends CrudController
                 $data['pricing_type']
                 ?? $snapshot['pricing_type']
                 ?? $meta['pricing_type']
-                ?? 'GC'
+                ?? ''
             ));
+
+            if (!in_array($pricingType, ['GC', 'SC'], true)) {
+                return $this->fail(
+                    'Cargo type is unclassified. Confirm GC or SC before updating billing.',
+                    [],
+                    422
+                );
+            }
 
             $rate = (float) $data['rate'];
 
@@ -1307,9 +1315,17 @@ class InvoiceController extends CrudController
                 (string) (
                     $billing['pricing_type']
                     ?? $package->pricing_type
-                    ?? 'GC'
+                    ?? ''
                 )
             );
+
+            if (!in_array($pricingType, ['GC', 'SC'], true)) {
+                return $this->fail(
+                    'Cargo type is unclassified. Confirm GC or SC before generating an invoice.',
+                    [],
+                    422
+                );
+            }
 
             $shippingMode = strtoupper(
                 (string) (

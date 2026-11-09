@@ -1,0 +1,14 @@
+<?php
+
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('china:sync')->hourly()->withoutOverlapping();
+
+
+// HFL ERPNext customer + shipping: safe staging-only incremental API sync.
+// Enable explicitly through backend/.env: ERPNEXT_SYNC_ENABLED=true
+if (config('erpnext_sync.enabled', false)) {
+    Schedule::command('erpnext:sync-shipping --max=150')
+        ->everyFiveMinutes()
+        ->withoutOverlapping(30);
+}

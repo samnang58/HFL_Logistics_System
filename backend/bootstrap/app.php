@@ -40,9 +40,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Do not enable stateful cookie authentication / CSRF for the API.
     })
     ->withSchedule(function (Schedule $schedule) {
-        $schedule->command('china:sync')
-            ->hourly()
-            ->withoutOverlapping();
+        if (config('hfl_erpnext_auto.china_sync_enabled', false)) {
+            $schedule->command('china:sync')
+                ->hourly()
+                ->withoutOverlapping();
+        }
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(function ($request, $input) {
