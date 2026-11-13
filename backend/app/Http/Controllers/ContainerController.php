@@ -16,6 +16,8 @@ class ContainerController extends ApiController
      */
     public function index(Request $request)
     {
+        // Container list only: allow large ERPNext imports.
+        ini_set('memory_limit', '384M');
         $query = Container::query()
             ->with([
                 'trackingEvents',
