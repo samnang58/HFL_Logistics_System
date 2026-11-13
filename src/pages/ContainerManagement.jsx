@@ -37,7 +37,18 @@ export default function ContainerManagement(){
  const [pickupPackage,setPickupPackage]=useState(null),[pickupForm,setPickupForm]=useState({receivedBy:"",receivedPhone:"",receivedRelation:"",deliveryRemark:""});
   const [movementPackage,setMovementPackage]=useState(null),[packageMovementForm,setPackageMovementForm]=useState({location:"",status:"In Transit",note:""});
  const [timeline,setTimeline]=useState([]),[packageItems,setPackageItems]=useState([]),[availablePackages,setAvailablePackages]=useState([]),[selectedPackageIds,setSelectedPackageIds]=useState([]),[locationForm,setLocationForm]=useState({location:"",status:"In Transit",event_date:"",remarks:""});
- async function load(){try{setLoading(true);setError("");const d=await listContainers({search:search.trim(),status});setContainers(Array.isArray(d)?d:[]);}catch(e){setError(e?.message||"Failed to load containers.")}finally{setLoading(false)}}
+ 
+const [showManualPackage,setShowManualPackage]=useState(false);
+const [manualDraft,setManualDraft]=useState({
+  tracking_number:"",
+  china_waybill_number:"",
+  customer_id:"",
+  quantity:"",
+  cbm:"",
+  weight:""
+});
+
+async function load(){try{setLoading(true);setError("");const d=await listContainers({search:search.trim(),status});setContainers(Array.isArray(d)?d:[]);}catch(e){setError(e?.message||"Failed to load containers.")}finally{setLoading(false)}}
  useEffect(()=>{load()},[status]);
  const filtered=useMemo(()=>{const q=search.trim().toLowerCase();if(!q)return containers;return containers.filter(c=>[c.container_number,c.seal_number,c.current_location,c.shipment_id,c.origin,c.destination,...(c.packages||[]).flatMap(p=>[p.package_id,p.tracking_number,p.china_waybill_number,p.hfl_package_code,p.customer_name])].some(v=>String(v??"").toLowerCase().includes(q)))},[containers,search]);
  const summary=useMemo(()=>({containers:containers.length,packages:containers.reduce((a,c)=>a+(c.package_count??c.packages?.length??0),0),productTypes:containers.reduce((a,c)=>a+Number(c.product_types||0),0),quantity:containers.reduce((a,c)=>a+Number(c.total_quantity||0),0),cbm:containers.reduce((a,c)=>a+Number(c.total_cbm||0),0),weight:containers.reduce((a,c)=>a+Number(c.total_weight||0),0),transit:containers.filter(c=>String(c.status).toLowerCase()==="in transit").length}),[containers]);
@@ -115,10 +126,22 @@ export default function ContainerManagement(){
   {error&&<div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><span>{error}</span><button onClick={()=>setError("")}><X size={16}/></button></div>}{notice&&<div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"><span>{notice}</span><button onClick={()=>setNotice("")}><X size={16}/></button></div>}
   <div className="grid grid-cols-2 gap-4 lg:grid-cols-6"><Stat icon={ContainerIcon} label="Total Containers" value={summary.containers}/><Stat icon={Package} label="Packages Loaded" value={summary.packages}/><Stat icon={Box} label="Product Types" value={summary.productTypes} sub={`${summary.quantity} total units`}/><Stat icon={Layers3} label="Total CBM" value={num(summary.cbm,3)} sub="Across listed containers"/><Stat icon={Weight} label="Total Weight" value={`${num(summary.weight,2)} kg`}/><Stat icon={Ship} label="In Transit" value={summary.transit}/></div>
   <div className="rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search Container / HFL Tracking / China Delivery Tracking / Package..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-400 focus:bg-white"/></div><select value={status} onChange={e=>setStatus(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 outline-none"><option value="">All Status</option>{STATUS_OPTIONS.map(s=><option key={s}>{s}</option>)}</select></div>
-   <div className="overflow-x-auto"><table className="min-w-[1320px] w-full"><thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><tr>{["Container","HFL Tracking / China Tracking","Route / Shipment","Packages","CBM / Weight","Current Location","Status","ETA",""].map((h,i)=><th key={i} className="px-5 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{loading?<tr><td colSpan="9" className="h-56 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 animate-spin" size={20}/>Loading containers...</td></tr>:filtered.length===0?<tr><td colSpan="9" className="h-56 text-center text-sm text-slate-500"><ContainerIcon className="mx-auto mb-2 text-slate-300" size={34}/>No containers found.</td></tr>:filtered.map(c=><tr key={c.id} onClick={()=>openSearchResult(c)} className="cursor-pointer hover:bg-blue-50/40"><td className="px-5 py-4"><div className="font-bold text-slate-900">{c.container_number||"—"}</div><div className="mt-1 text-xs text-slate-400">{c.container_type||"—"} {c.seal_number?`• Seal ${c.seal_number}`:""}</div></td><td className="px-5 py-4"><div className="space-y-1 text-xs font-semibold text-slate-700">{(c.packages||[]).slice(0,2).map((p,i)=><div key={p.id||i}><span className="text-slate-400">HFL:</span> {p.tracking_number||"—"} <span className="text-slate-400">• CN:</span> {p.china_waybill_number||"—"}</div>)}</div><div className="mt-1 text-xs text-slate-400">{c.tracking_count??(c.packages||[]).filter(p=>p.tracking_number||p.china_waybill_number).length} package tracking record(s)</div></td><td className="px-5 py-4"><div className="text-sm font-semibold text-slate-700">{c.origin||"China"} <ArrowRight className="inline mx-1" size={14}/> {c.destination||"Cambodia"}</div><div className="mt-1 text-xs text-slate-400">Shipment #{c.shipment_id||"—"} • {c.shipping_mode||"SEA"}</div></td><td className="px-5 py-4 font-semibold text-slate-800">{c.package_count??c.packages?.length??0}</td><td className="px-5 py-4"><div className="font-semibold text-slate-800">{num(c.total_cbm,3)} CBM</div><div className="text-xs text-slate-400">{num(c.total_weight,2)} kg</div></td><td className="px-5 py-4"><div className="flex items-center gap-1.5 text-sm text-slate-700"><MapPin size={15} className="text-slate-400"/>{c.current_location||"—"}</div></td><td className="px-5 py-4"><Badge status={c.status}/></td><td className="px-5 py-4 text-sm text-slate-600">{fmt(c.estimated_arrival)}</td><td className="px-5 py-4 text-right"><ChevronRight className="ml-auto text-slate-400" size={18}/></td></tr>)}</tbody></table></div>
+   <div className="overflow-x-auto"><table className="table-fixed min-w-[1100px] w-full [&_td]:overflow-hidden [&_td]:break-words">
+<colgroup><col style={{ width: "11%" }} /><col style={{ width: "27%" }} /><col style={{ width: "14%" }} /><col style={{ width: "8%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} /><col style={{ width: "9%" }} /><col style={{ width: "6%" }} /><col style={{ width: "4%" }} /></colgroup><thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><tr>{["Container","HFL Tracking / China Tracking","Route / Shipment","Packages","CBM / Weight","Current Location","Status","ETA",""].map((h,i)=><th key={i} className="px-3 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{loading?<tr><td colSpan="9" className="h-56 text-center text-sm text-slate-500"><RefreshCw className="mx-auto mb-2 animate-spin" size={20}/>Loading containers...</td></tr>:filtered.length===0?<tr><td colSpan="9" className="h-56 text-center text-sm text-slate-500"><ContainerIcon className="mx-auto mb-2 text-slate-300" size={34}/>No containers found.</td></tr>:filtered.map(c=><tr key={c.id} onClick={()=>openSearchResult(c)} className="cursor-pointer hover:bg-blue-50/40"><td className="px-3 py-4"><div className="font-bold text-slate-900">{c.container_number||"—"}</div><div className="mt-1 text-xs text-slate-400">{c.container_type||"—"} {c.seal_number?`• Seal ${c.seal_number}`:""}</div></td><td className="px-3 py-4"><div className="space-y-1 text-xs font-semibold text-slate-700">{(c.packages||[]).slice(0,2).map((p,i)=><div key={p.id||i}><span className="text-slate-400">HFL:</span> {p.tracking_number||"—"} <span className="text-slate-400">• CN:</span> {p.china_waybill_number||"—"}</div>)}</div><div className="mt-1 text-xs text-slate-400">{c.tracking_count??(c.packages||[]).filter(p=>p.tracking_number||p.china_waybill_number).length} package tracking record(s)</div></td><td className="px-3 py-4"><div className="text-sm font-semibold text-slate-700">{c.origin||"China"} <ArrowRight className="inline mx-1" size={14}/> {c.destination||"Cambodia"}</div><div className="mt-1 text-xs text-slate-400">Shipment #{c.shipment_id||"—"} • {c.shipping_mode||"Not Set"}</div></td><td className="px-3 py-4 font-semibold text-slate-800">{c.package_count??c.packages?.length??0}</td><td className="px-3 py-4"><div className="font-semibold text-slate-800">{num(c.total_cbm,3)} CBM</div><div className="text-xs text-slate-400">{num(c.total_weight,2)} kg</div></td><td className="px-3 py-4"><div className="flex items-center gap-1.5 text-sm text-slate-700"><MapPin size={15} className="text-slate-400"/>{c.current_location||"—"}</div></td><td className="px-3 py-4"><Badge status={c.status}/></td><td className="px-3 py-4 text-sm text-slate-600">{fmt(c.estimated_arrival)}</td><td className="px-3 py-4 text-right"><ChevronRight className="ml-auto text-slate-400" size={18}/></td></tr>)}</tbody></table></div>
   </div>
  </div>
- {selected&&<div className="fixed inset-0 z-50 bg-slate-950/40" onMouseDown={e=>e.target===e.currentTarget&&!saving&&setSelected(null)}><aside className="ml-auto flex h-full w-full max-w-[1120px] flex-col overflow-hidden bg-white shadow-2xl"><div className="border-b border-slate-200 px-6 py-5"><div className="flex items-start justify-between gap-4"><div><div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Container Control</div><div className="mt-1 flex flex-wrap items-center gap-3"><h2 className="text-2xl font-bold text-slate-950">{selected.container_number}</h2><Badge status={selected.status}/></div><div className="mt-1 text-sm text-slate-500">{selected.origin||"China"} → {selected.destination||"Cambodia"} • {selected.container_type||"—"} • {selected.shipping_mode||"SEA"}</div></div><div className="flex gap-2"><button onClick={openLoadPackages} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Load Packages</button><button onClick={()=>setShowLocation(true)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Update Movement</button><button onClick={()=>setSelected(null)} className="rounded-xl border border-slate-200 p-2 text-slate-500"><X size={19}/></button></div></div><div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"><Mini label="Packages" value={pCount}/><Mini label="Product Types" value={productTypes}/><Mini label="Total Quantity" value={totalQuantity}/><Mini label="Total CBM" value={`${num(cbm,3)} CBM`}/><Mini label="Total Weight" value={`${num(wt,2)} kg`}/><Mini label="Location" value={selected.current_location||"—"}/></div><div className="mt-5 flex gap-6 overflow-x-auto border-b border-slate-100">{[["overview","Overview"],["packages","Packages"],["tracking","Tracking"],["shipment","Shipment"],["loading","Loading"]].map(([k,l])=><button key={k} onClick={()=>setTab(k)} className={`whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-semibold ${tab===k?"border-blue-600 text-blue-600":"border-transparent text-slate-500"}`}>{l}</button>)}</div></div>
+ {selected&&<div className="fixed inset-0 z-50 bg-slate-950/40" onMouseDown={e=>e.target===e.currentTarget&&!saving&&setSelected(null)}><aside className="ml-auto flex h-full w-full max-w-[1120px] flex-col overflow-hidden bg-white shadow-2xl"><div className="border-b border-slate-200 px-6 py-5"><div className="flex items-start justify-between gap-4"><div><div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Container Control</div><div className="mt-1 flex flex-wrap items-center gap-3"><h2 className="text-2xl font-bold text-slate-950">{selected.container_number}</h2><Badge status={selected.status}/></div><div className="mt-1 text-sm text-slate-500">{selected.origin||"China"} → {selected.destination||"Cambodia"} • {selected.container_type||"—"} • {selected.shipping_mode||"Not Set"}</div></div><div className="flex gap-2"><button onClick={openLoadPackages} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Load Packages</button><button onClick={()=>setShowLocation(true)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Update Movement</button><button onClick={()=>setSelected(null)} className="rounded-xl border border-slate-200 p-2 text-slate-500"><X size={19}/></button></div></div><div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"><Mini label="Packages" value={pCount}/><Mini label="Product Types" value={productTypes}/><Mini label="Total Quantity" value={totalQuantity}/><Mini label="Total CBM" value={`${num(cbm,3)} CBM`}/><Mini label="Total Weight" value={`${num(wt,2)} kg`}/><Mini label="Location" value={selected.current_location||"—"}/></div><div className="mt-5 flex gap-6 overflow-x-auto border-b border-slate-100">{[["overview","Overview"],["packages","Packages"],["tracking","Tracking"],["shipment","Shipment"],["loading","Loading"]].map(([k,l])=><button key={k} onClick={()=>setTab(k)} className={`whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-semibold ${tab===k?"border-blue-600 text-blue-600":"border-transparent text-slate-500"}`}>{l}</button>)}
+<button
+  type="button"
+  onClick={() => setShowManualPackage(true)}
+  disabled={saving}
+  aria-label="Add New package to container"
+  className="ml-auto inline-flex shrink-0 items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+>
+  <Plus size={16} />
+  Add New
+</button>
+</div></div>
  {detailLoading?<div className="flex flex-1 items-center justify-center text-sm text-slate-500"><RefreshCw className="mr-2 animate-spin" size={18}/>Loading container details...</div>:<div className="flex-1 overflow-y-auto bg-[#f8fafc] p-6">{tab==="overview"&&<Overview selected={selected} timeline={timeline}/>} {tab==="packages"&&<Packages items={packageItems} onMovement={p=>{setMovementPackage(p);setPackageMovementForm({location:p.warehouse_location||p.current_location||selected.current_location||"",status:"In Transit",note:""});setError("");setNotice("");}} onPickup={p=>{setPickupPackage(p);setPickupForm({receivedBy:"",receivedPhone:"",receivedRelation:"",deliveryRemark:""});setError("");setNotice("");}}/>} {tab==="tracking"&&<Timeline items={timeline}/>} {tab==="shipment"&&<Shipment selected={selected}/>} {tab==="loading"&&<Loading selected={selected} items={packageItems}/>}</div>}</aside></div>}
  {pickupPackage&&<Modal title="Confirm Customer Pickup" onClose={()=>!saving&&setPickupPackage(null)}><form onSubmit={submitCustomerPickup} className="space-y-4">
    <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm"><div className="font-bold text-slate-900">{pickupPackage.hfl_package_code||pickupPackage.package_id||pickupPackage.packageId||"Package"}</div><div className="mt-1 text-xs text-slate-600">HFL Tracking: {pickupPackage.tracking_number||pickupPackage.trackingNumber||"—"} · China Tracking: {pickupPackage.china_waybill_number||pickupPackage.chinaWaybillNumber||"—"}</div><p className="mt-2 text-xs text-blue-700">This records receipt for this package only. Container movement and invoice data are not changed by this form.</p></div>
@@ -128,6 +151,72 @@ export default function ContainerManagement(){
    <Field label="Remark"><textarea rows="3" value={pickupForm.deliveryRemark} onChange={e=>setPickupForm({...pickupForm,deliveryRemark:e.target.value})}/></Field>
    <div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={()=>setPickupPackage(null)} className="rounded-xl border px-4 py-2 text-sm font-semibold">Cancel</button><button disabled={saving} className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white">{saving?"Saving...":"Confirm Pickup"}</button></div>
   </form></Modal>}
+
+{showManualPackage&&<Modal
+  title="Add New Package"
+  onClose={()=>setShowManualPackage(false)}
+>
+  <div className="space-y-4">
+    <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+      Manual entry draft for the selected container.
+      Values are not saved until duplicate checks and
+      billing protections are implemented.
+    </div>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {[
+        {key:"tracking_number",label:"HFL Tracking",type:"text"},
+        {key:"china_waybill_number",label:"China Waybill",type:"text"},
+        {key:"customer_id",label:"Customer ID",type:"text"},
+        {key:"quantity",label:"Quantity",type:"number"},
+        {key:"cbm",label:"CBM (m³)",type:"number"},
+        {key:"weight",label:"Weight (kg)",type:"number"}
+      ].map(field=><label
+        key={field.key}
+        className="block"
+      >
+        <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+          {field.label}
+        </span>
+        <input
+          type={field.type}
+          min={field.type==="number"?"0":undefined}
+          step={field.key==="quantity"?"1":"any"}
+          value={manualDraft[field.key]}
+          onChange={e=>setManualDraft(prev=>({
+            ...prev,
+            [field.key]:e.target.value
+          }))}
+          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400"
+        />
+      </label>)}
+    </div>
+    <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+      Check whether this waybill already exists before creating
+      a new package. Do not duplicate packages or guess CBM/Weight.
+    </div>
+    <div className="flex flex-wrap justify-end gap-2">
+      <button
+        type="button"
+        onClick={()=>{
+          setShowManualPackage(false);
+          openLoadPackages();
+        }}
+        className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700"
+      >
+        Choose Existing Package
+      </button>
+      <button
+        type="button"
+        disabled
+        title="Awaiting safe server-side duplicate and billing protection"
+        className="cursor-not-allowed rounded-xl bg-slate-300 px-4 py-2 text-sm font-semibold text-white"
+      >
+        Save New (Not Enabled)
+      </button>
+    </div>
+  </div>
+</Modal>}
+
 {movementPackage&&<Modal title="Update Package Movement" onClose={()=>!saving&&setMovementPackage(null)}><form onSubmit={submitPackageMovement} className="space-y-4">
    <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm">
     <div className="font-bold text-slate-900">{movementPackage.hfl_package_code||movementPackage.package_id||movementPackage.packageId||"Package"}</div>
@@ -206,7 +295,7 @@ function Packages({items,onPickup,onMovement}){
 }
 
 function Timeline({items}){return <div className="mt-4 space-y-0">{items?.length?items.map((e,i)=><div key={e.id||i} className="relative flex gap-4 pb-5"><div className="flex w-6 flex-col items-center"><div className="z-10 mt-1 h-3 w-3 rounded-full bg-blue-600 ring-4 ring-blue-50"/>{i<items.length-1&&<div className="w-px flex-1 bg-slate-200"/>}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-800">{e.status||"Update"}</span><Badge status={e.status}/></div><div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-400"><span><MapPin className="mr-1 inline" size={12}/>{e.location||"—"}</span><span><Clock3 className="mr-1 inline" size={12}/>{fmt(e.event_date,true)}</span></div>{e.remarks&&<p className="mt-2 text-sm text-slate-500">{e.remarks}</p>}</div></div>):<div className="py-10 text-center text-sm text-slate-400">No tracking events yet.</div>}</div>}
-function Shipment({selected}){return <div className="grid gap-5 md:grid-cols-3"><div className="rounded-2xl border bg-white p-5"><Ship className="text-blue-600"/><div className="mt-4 text-xs text-slate-400">Shipment</div><div className="mt-1 text-lg font-bold">{selected.shipment_id?`#${selected.shipment_id}`:"Not assigned"}</div></div><div className="rounded-2xl border bg-white p-5"><div className="text-xs text-slate-400">Mode</div><div className="mt-1 text-lg font-bold">{selected.shipping_mode||"SEA"}</div></div><div className="rounded-2xl border bg-white p-5"><div className="text-xs text-slate-400">Route</div><div className="mt-1 text-lg font-bold">{selected.origin||"China"} → {selected.destination||"Cambodia"}</div></div></div>}
+function Shipment({selected}){return <div className="grid gap-5 md:grid-cols-3"><div className="rounded-2xl border bg-white p-5"><Ship className="text-blue-600"/><div className="mt-4 text-xs text-slate-400">Shipment</div><div className="mt-1 text-lg font-bold">{selected.shipment_id?`#${selected.shipment_id}`:"Not assigned"}</div></div><div className="rounded-2xl border bg-white p-5"><div className="text-xs text-slate-400">Mode</div><div className="mt-1 text-lg font-bold">{selected.shipping_mode||"Not Set"}</div></div><div className="rounded-2xl border bg-white p-5"><div className="text-xs text-slate-400">Route</div><div className="mt-1 text-lg font-bold">{selected.origin||"China"} → {selected.destination||"Cambodia"}</div></div></div>}
 function Loading({selected,items}){const loaded=selected.loaded_package_count??items.filter(p=>p.pivot?.loaded_at).length;return <div className="grid gap-5 md:grid-cols-3"><div className="rounded-2xl border bg-white p-5"><Box className="text-blue-600"/><div className="mt-4 text-xs text-slate-400">Loaded Packages</div><div className="text-3xl font-bold">{loaded}</div></div><div className="rounded-2xl border bg-white p-5"><Package className="text-emerald-600"/><div className="mt-4 text-xs text-slate-400">Package Count</div><div className="text-3xl font-bold">{items.length}</div></div><div className="rounded-2xl border bg-white p-5"><CalendarDays className="text-amber-600"/><div className="mt-4 text-xs text-slate-400">Departure</div><div className="mt-1 text-lg font-bold">{fmt(selected.departure_date)}</div></div></div>}
 function Field({label,children}){
   const baseClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400";

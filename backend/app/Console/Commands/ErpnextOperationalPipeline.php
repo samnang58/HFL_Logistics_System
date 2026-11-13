@@ -29,6 +29,8 @@ final class ErpnextOperationalPipeline extends Command
     private const PIPELINE_LOCK = 'hfl_erpnext_operational_pipeline';
     private const PROGRESS = 'hfl_logistics_staging.erpnext_shipping_sync_progress';
 
+    private const CONTAINER_REFERENCE_SYNC_ENABLED = true;
+
     public function handle(): int
     {
         $check = (bool) $this->option('check');
@@ -62,7 +64,10 @@ final class ErpnextOperationalPipeline extends Command
                     $pending = $this->preflightPendingCount($output);
                     $this->line('PREFLIGHT PENDING DOCS: '.$pending);
 
-                    if ($pending === 0) {
+                    if ($pending === 0 && (
+                    !self::CONTAINER_REFERENCE_SYNC_ENABLED ||
+                    $this->containerReferencePendingCount() === 0
+                )) {
                         $this->info('PIPELINE SUCCESS: NO CHANGES TO PROMOTE.');
                         return self::SUCCESS;
                     }
@@ -70,7 +75,13 @@ final class ErpnextOperationalPipeline extends Command
                     $backup = $this->ensureVerifiedRecentBackup();
                     $this->line('VERIFIED SQL BACKUP: '.$backup);
                 }
-                $this->runIncrementalPromoter($apply);
+                if (!$apply || ($pending ?? 0) > 0) {
+                    $this->runIncrementalPromoter($apply);
+                }
+
+                if ($apply && self::CONTAINER_REFERENCE_SYNC_ENABLED) {
+                    $this->runContainerReferenceSync();
+                }
                 $this->info($apply ? 'PIPELINE SUCCESS: STAGING AND OPERATIONAL PROMOTION COMPLETE.'
                     : 'PIPELINE DRY RUN COMPLETE: NO OPERATIONAL WRITES.');
                 return self::SUCCESS;
@@ -245,6 +256,61 @@ final class ErpnextOperationalPipeline extends Command
         }
 
         return $total + $history;
+    }
+
+    private function containerReferenceStagingSchema(): string
+    {
+        $parts = explode('.', self::PROGRESS);
+
+        if (count($parts) !== 2) {
+            throw new RuntimeException('Invalid staging identifier');
+        }
+
+        foreach ($parts as $part) {
+            if (!preg_match(
+                '/\A[A-Za-z_][A-Za-z0-9_]*\z/D',
+                $part
+            )) {
+                throw new RuntimeException('Unsafe staging identifier');
+            }
+        }
+
+        return $parts[0];
+    }
+
+    private function containerReferencePendingCount(): int
+    {
+        $plan = \App\Services\ErpnextContainerReferenceSync::plan(
+            $this->containerReferenceStagingSchema()
+        );
+
+        if (
+            !isset($plan['new_link_candidates']) ||
+            !is_int($plan['new_link_candidates']) ||
+            $plan['new_link_candidates'] < 0
+        ) {
+            throw new RuntimeException('Invalid container plan');
+        }
+
+        return $plan['new_link_candidates'];
+    }
+
+    private function runContainerReferenceSync(): void
+    {
+        if ($this->containerReferencePendingCount() === 0) {
+            return;
+        }
+
+        $result = \App\Services\ErpnextContainerReferenceSync::apply(
+            $this->containerReferenceStagingSchema()
+        );
+
+        $this->info(
+            'Container references created: ' .
+            (int) $result['created_containers'] .
+            '; package links created: ' .
+            (int) $result['created_links']
+        );
     }
 
     private function ensureVerifiedRecentBackup(): string

@@ -833,11 +833,30 @@ class PackageController extends CrudController
                 ?? $existing?->shipping_mode
                 ?? 'LAND',
 
-            'pricing_type' =>
-                $row['pricing_type']
-                ?? $row['pricingType']
-                ?? $existing?->pricing_type
-                ?? null,
+            // STEP 212: Use only explicit source classification.
+            'pricing_type' => (static function () use ($row, $existing): ?string {
+                $type = strtoupper(trim((string) (
+                    $row['pricing_type'] ?? $row['pricingType'] ?? ''
+                )));
+                $category = strtolower(trim((string) (
+                    $row['product_category'] ?? $row['category'] ?? ''
+                )));
+
+                if ($category === 'sensitive') {
+                    // Conflicting source labels require manual review.
+                    return $type === 'GC' ? null : 'SC';
+                }
+
+                if (in_array($type, ['GC', 'SC'], true)) {
+                    return $type;
+                }
+
+                $previous = strtoupper(trim((string) (
+                    $existing?->pricing_type ?? ''
+                )));
+                return in_array($previous, ['GC', 'SC'], true)
+                    ? $previous : null;
+            })(),
 
             'from_warehouse' =>
                 $row['from_warehouse']

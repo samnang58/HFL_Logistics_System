@@ -67,6 +67,23 @@ class ChinaWayBillSyncTest extends TestCase
         );
 
         // Step 1: sync the fake China waybill.
+        // STEP 206: TEST-ONLY SCHEMA ALIGNMENT.
+        // Production MySQL permits NULL pricing_type.
+        if (
+            !app()->environment('testing') ||
+            \Illuminate\Support\Facades\DB::connection()->getDriverName() !== 'sqlite' ||
+            \Illuminate\Support\Facades\DB::connection()->getDatabaseName() !== ':memory:'
+        ) {
+            throw new \RuntimeException('Isolated SQLite test required');
+        }
+
+        \Illuminate\Support\Facades\Schema::table(
+            'packages',
+            function (\Illuminate\Database\Schema\Blueprint $table) {
+                $table->string('pricing_type')->nullable()->change();
+            }
+        );
+
         $syncResponse = $this->postJson('/api/v1/packages/sync-china');
 
         $syncResponse->assertSuccessful();
@@ -79,6 +96,19 @@ class ChinaWayBillSyncTest extends TestCase
         )->first();
 
         $this->assertNotNull($package);
+
+        // STEP 208: CONTAINER PACKAGE COUNT.
+        $countContainer = \App\Models\Container::where(
+            'container_number',
+            $package->china_container_number
+        )->first();
+
+        $this->assertNotNull($countContainer);
+        $this->assertSame(
+            1,
+            $countContainer->packages()->count()
+        );
+
 
         $this->assertSame(
             '8899006677100',
