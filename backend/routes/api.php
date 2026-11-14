@@ -740,3 +740,14 @@ Route::prefix('v1')->group(function () {
         });
     });
 });
+
+
+// HFL partner customer-code API: scoped Sanctum token only.
+// Do not grant partner access before HTTP security tests.
+\Illuminate\Support\Facades\Route::get(
+    'partner/china/customer-codes',
+    \App\Http\Controllers\Api\ChinaCustomerCodeController::class
+)->middleware([
+    'auth:sanctum',
+    'throttle:20,1',
+])->name('partner.china.customer-codes.index');
