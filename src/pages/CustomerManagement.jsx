@@ -65,6 +65,7 @@ function normalizeCustomer(customer) {
 
     id: customer?.id,
 
+    customerCode: customer?.customerCode ?? customer?.customer_code ?? null,
     customerId:
       customer?.customerId ??
       customer?.customer_id ??
@@ -1038,7 +1039,7 @@ export default function CustomerManagement() {
                           key={customer.id}
                           className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70"
                         >
-                          <td className="px-5 py-4">
+                          <td className="px-5 py-4">{customer?.customerCode && customer.customerCode !== customer.customerId ? (<div data-hfl-customer-code="new" className="text-xs font-semibold text-indigo-700">New HFL: {customer.customerCode}</div>) : null}
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                                 <UserRound
@@ -1555,7 +1556,7 @@ export default function CustomerManagement() {
                 <Info
                   label="Customer ID"
                   value={
-                    selected.customerId
+                    (selected.customerCode && selected.customerCode !== selected.customerId ? selected.customerCode + " (Old: " + selected.customerId + ")" : (selected.customerCode || selected.customerId))
                   }
                 />
 
