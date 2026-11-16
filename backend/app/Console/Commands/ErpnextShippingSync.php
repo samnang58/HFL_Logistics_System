@@ -31,6 +31,14 @@ class ErpnextShippingSync extends Command
 
     public function handle(): int
     {
+        // HFL_STEP606_ERP_SHIPPING_GUARD
+        if (
+            config('hfl_erpnext_auto.enabled', false) !== true
+            || config('erpnext_sync.enabled', false) !== true
+        ) {
+            return 0;
+        }
+
         if (!in_array(DB::connection()->getDatabaseName(), ['hfl_logistics', 'hfl_logistics_clean'], true)) {
             $this->error('BLOCKED: DB_DATABASE must be hfl_logistics.');
             return self::FAILURE;

@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CustomerController extends CrudController
 {
@@ -35,6 +36,7 @@ class CustomerController extends CrudController
     {
         return [
             'customer_id',
+            'customer_code',
             'username',
             'full_name',
             'company_name',
@@ -136,41 +138,37 @@ class CustomerController extends CrudController
     public function store(Request $request)
     {
         $rules = $this->rules;
+        // The new Customer ID is entered manually in Customer Management.
+        $rules['customer_id'] = [
+            'required',
+            'string',
+            'regex:/^(HFL|SDL)[0-9]{1,12}$/',
+            Rule::unique('customers', 'customer_id'),
+            Rule::unique('customers', 'customer_code'),
+        ];
         $rules['username'][] = Rule::unique('customers', 'username');
         $rules['password'] = 'required|string|min:6|max:100';
 
         $data = $request->validate($rules, [
             'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
             'username.unique' => 'This username is already used by another customer.',
+            'customer_id.required' => 'Please enter a manual Customer ID (HFL or SDL plus digits).',
+            'customer_id.regex' => 'Customer ID must be HFL or SDL followed by 1–12 digits.',
+            'customer_id.unique' => 'This Customer ID is already in use.',
             'password.required' => 'Password is required so the customer can sign in.',
         ]);
 
-        // Generate the public HFL Customer ID.
-        // Format: HFL00001, HFL00002, ...
-        // The sequence is based on the highest numeric HFL Customer ID,
-        // not the database auto-increment id, so deleted/legacy rows do not
-        // accidentally change the numbering format.
-        $lastCustomer = Customer::query()
-            ->where('customer_id', 'like', 'HFL%')
-            ->orderByDesc('id')
-            ->get(['customer_id'])
-            ->first(function ($customer) {
-                return preg_match('/^HFL(\\d{5})$/', (string) $customer->customer_id);
-            });
+        // Use the exact manual ID as the existing customer_id and the unique customer_code.
+        // This keeps Customer Management, Packages and Finance using the same public ID.
+        $customerId = $data['customer_id'];
+        $data['customer_code'] = $customerId;
 
-        $lastNumber = $lastCustomer
-            ? (int) substr($lastCustomer->customer_id, 3)
-            : 0;
-
-        $nextNumber = $lastNumber + 1;
-
-        do {
-            $customerId = 'HFL' . str_pad((string) $nextNumber, 5, '0', STR_PAD_LEFT);
-            $nextNumber++;
-        } while (Customer::where('customer_id', $customerId)->exists());
-
-        $data['customer_id'] = $customerId;
-        // Keep username separate from the Customer ID for backward compatibility.
+        // Preserve the existing username behaviour, including the blank = Customer ID option.
+        if (empty($data['username']) && Customer::where('username', $customerId)->exists()) {
+            throw ValidationException::withMessages([
+                'username' => 'Customer ID is already used as another account username.',
+            ]);
+        }
         $data['username'] = ($data['username'] ?? null) ?: $customerId;
         $data['password'] = Hash::make($data['password']);
         $data['status'] = $data['status'] ?? 'Active';

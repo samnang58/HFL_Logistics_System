@@ -33,6 +33,8 @@ const textarea =
   'mt-1 w-full min-h-[90px] border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none bg-white focus:ring-2 focus:ring-blue-100 focus:border-blue-400';
 
 const empty = {
+  customerIdPrefix: 'HFL',
+  customerIdNumber: '',
   fullName: '',
   companyName: '',
   username: '',
@@ -402,6 +404,7 @@ export default function CustomerManagement() {
         !keyword ||
         [
           customer.customerId,
+          customer.customerCode,
           customer.username,
           customer.fullName,
           customer.companyName,
@@ -532,6 +535,26 @@ export default function CustomerManagement() {
         'Full Name is required.'
       );
       return;
+    }
+
+    if (!selected) {
+      const prefix = form.customerIdPrefix;
+      const number = String(form.customerIdNumber || '');
+      if (!['HFL', 'SDL'].includes(prefix) || !/^[0-9]{1,12}$/.test(number)) {
+        setErrorMessage('Select HFL or SDL and enter 1–12 digits for the Customer ID.');
+        return;
+      }
+
+      const manualId = `${prefix}${number}`;
+      const alreadyUsed = rows.some((customer) =>
+        [customer.customerId, customer.customerCode].some((value) =>
+          String(value || '').toUpperCase() === manualId
+        )
+      );
+      if (alreadyUsed) {
+        setErrorMessage('This Customer ID already exists. Please choose another.');
+        return;
+      }
     }
 
     if (!form.salesOwnerId) {
@@ -1212,6 +1235,52 @@ export default function CustomerManagement() {
           >
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+              {!selected ? (
+                <div className="md:col-span-2 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Field label="Customer ID Prefix" required>
+                      <select
+                        className={input}
+                        value={form.customerIdPrefix}
+                        onChange={(event) => handleChange('customerIdPrefix', event.target.value)}
+                      >
+                        <option value="HFL">HFL</option>
+                        <option value="SDL">SDL</option>
+                      </select>
+                    </Field>
+                    <Field label="Customer ID Number" required>
+                      <input
+                        className={input}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{1,12}"
+                        maxLength={12}
+                        value={form.customerIdNumber}
+                        onChange={(event) => handleChange(
+                          'customerIdNumber',
+                          event.target.value.replace(/[^0-9]/g, '').slice(0, 12)
+                        )}
+                        placeholder="e.g. 0001"
+                        autoComplete="off"
+                        required
+                      />
+                    </Field>
+                  </div>
+                  <p className="mt-3 text-sm font-semibold text-blue-800">
+                    Customer ID: {form.customerIdNumber
+                      ? `${form.customerIdPrefix}${form.customerIdNumber}`
+                      : 'Enter a number'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Manual ID only. Leading zeros are preserved; no automatic numbering.
+                  </p>
+                </div>
+              ) : (
+                <div className="md:col-span-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                  Customer ID (cannot change): {selected.customerId || selected.customerCode || '-'}
+                </div>
+              )}
 
               <Field
                 label="Full Name"

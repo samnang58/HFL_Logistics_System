@@ -69,7 +69,10 @@ export async function getCurrentUser() {
 export async function createCustomer(input) {
   const response = await apiClient.post(
     "/customers",
-    customerPayload(input)
+    {
+      ...customerPayload(input),
+      customer_id: `${input.customerIdPrefix || ''}${input.customerIdNumber || ''}`,
+    }
   );
 
   return unwrap(response);
