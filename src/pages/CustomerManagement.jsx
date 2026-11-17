@@ -35,6 +35,7 @@ const textarea =
 const empty = {
   customerIdPrefix: 'HFL',
   customerIdNumber: '',
+  changeCustomerId: false,
   fullName: '',
   companyName: '',
   username: '',
@@ -145,8 +146,12 @@ function normalizeCustomer(customer) {
 
 function customerToForm(customer) {
   const c = normalizeCustomer(customer);
+  const parsedId = String(c.customerId || c.customerCode || '').match(/^(HFL|SDL)([0-9]{1,12})$/);
 
   return {
+    customerIdPrefix: parsedId?.[1] || 'HFL',
+    customerIdNumber: parsedId?.[2] || '',
+    changeCustomerId: false,
     fullName: c.fullName,
     companyName: c.companyName,
     username: c.username || '',
@@ -160,6 +165,7 @@ function customerToForm(customer) {
     salesOwnerId: c.salesOwnerId
       ? String(c.salesOwnerId)
       : '',
+    registrationDate: c.registrationDate || '',
     status: c.status || 'Active',
     notes: c.notes,
   };
@@ -537,7 +543,7 @@ export default function CustomerManagement() {
       return;
     }
 
-    if (!selected) {
+    if (!selected || form.changeCustomerId) {
       const prefix = form.customerIdPrefix;
       const number = String(form.customerIdNumber || '');
       if (!['HFL', 'SDL'].includes(prefix) || !/^[0-9]{1,12}$/.test(number)) {
@@ -547,6 +553,7 @@ export default function CustomerManagement() {
 
       const manualId = `${prefix}${number}`;
       const alreadyUsed = rows.some((customer) =>
+        String(customer.id) !== String(selected?.id ?? '') &&
         [customer.customerId, customer.customerCode].some((value) =>
           String(value || '').toUpperCase() === manualId
         )
@@ -1277,8 +1284,61 @@ export default function CustomerManagement() {
                   </p>
                 </div>
               ) : (
-                <div className="md:col-span-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-                  Customer ID (cannot change): {selected.customerId || selected.customerCode || '-'}
+                <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="text-sm font-semibold text-slate-700">
+                    Current Customer ID: {selected.customerId || selected.customerCode || '-'}
+                  </div>
+                  <label className="mt-3 flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.changeCustomerId)}
+                      onChange={(event) => handleChange('changeCustomerId', event.target.checked)}
+                    />
+                    Change this existing Customer ID (HFL / SDL)
+                  </label>
+                  {form.changeCustomerId && (
+                    <div className="mt-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <Field label="Customer ID Prefix" required>
+                          <select
+                            className={input}
+                            value={form.customerIdPrefix}
+                            onChange={(event) => handleChange('customerIdPrefix', event.target.value)}
+                          >
+                            <option value="HFL">HFL</option>
+                            <option value="SDL">SDL</option>
+                          </select>
+                        </Field>
+                        <Field label="Customer ID Number" required>
+                          <input
+                            className={input}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]{1,12}"
+                            maxLength={12}
+                            value={form.customerIdNumber}
+                            onChange={(event) => handleChange(
+                              'customerIdNumber',
+                              event.target.value.replace(/[^0-9]/g, '').slice(0, 12)
+                            )}
+                            placeholder="e.g. 2078"
+                            required
+                          />
+                        </Field>
+                      </div>
+                      <p className="mt-3 text-sm font-semibold text-blue-800">
+                        New Customer ID: {form.customerIdNumber
+                          ? `${form.customerIdPrefix}${form.customerIdNumber}`
+                          : 'Enter a number'}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        If shipments or finance records use the old ID, saving the new ID is blocked to protect those records.
+                      </p>
+                    </div>
+                  )}
+                  <p className="mt-2 text-xs text-slate-500">
+                    Username stays unchanged unless you edit the Username field below.
+                  </p>
                 </div>
               )}
 

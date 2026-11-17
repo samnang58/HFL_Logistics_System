@@ -21,9 +21,9 @@ function customerPayload(input) {
       ? Number(input.salesOwnerId)
       : null,
 
-    registration_date:
-      input.registrationDate ||
-      new Date().toISOString().slice(0, 10),
+    // Do not replace an existing customer's registration date during edit.
+    // For new customers the backend supplies today's date when omitted.
+    ...(input.registrationDate ? { registration_date: input.registrationDate } : {}),
 
     status: input.status || "Active",
     notes: input.notes?.trim() || "",
@@ -79,9 +79,14 @@ export async function createCustomer(input) {
 }
 
 export async function updateCustomer(id, input) {
+  const payload = customerPayload(input);
+  if (input.changeCustomerId) {
+    payload.customer_id = `${input.customerIdPrefix || ''}${input.customerIdNumber || ''}`;
+  }
+
   const response = await apiClient.put(
     `/customers/${encodeURIComponent(id)}`,
-    customerPayload(input)
+    payload
   );
 
   return unwrap(response);
