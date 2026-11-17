@@ -50,6 +50,17 @@ export async function listCustomers(filters = {}) {
   return Array.isArray(data) ? data : [];
 }
 
+export async function getCustomerIdPrefixes() {
+  const response = await apiClient.get('/customer-id-prefixes');
+  const data = unwrap(response);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function addCustomerIdPrefix(prefix) {
+  const response = await apiClient.post('/customer-id-prefixes', { prefix });
+  return unwrap(response);
+}
+
 export async function getSalesOwners() {
   const response = await apiClient.get(
     "/users/sales"

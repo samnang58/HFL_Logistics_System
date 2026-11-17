@@ -10,6 +10,7 @@ use App\Http\Controllers\CustomerShipmentController;
 use App\Http\Controllers\CustomerWarehouseController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerIdPrefixController;
 use App\Http\Controllers\PackageController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\ShippingModeController;
@@ -143,6 +144,12 @@ Route::prefix('v1')->group(function () {
         | Customers
         |--------------------------------------------------------------------------
         */
+
+        Route::get('/customer-id-prefixes', [CustomerIdPrefixController::class, 'index'])
+            ->middleware('permission:customers.view');
+
+        Route::post('/customer-id-prefixes', [CustomerIdPrefixController::class, 'store'])
+            ->middleware(['super-admin', 'throttle:10,1']);
 
         Route::middleware('permission:customers.view')->group(function () {
             Route::apiResource('customers', CustomerController::class)

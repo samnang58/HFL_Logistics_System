@@ -11,7 +11,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 final class ChinaCustomerCodeController extends Controller
 {
     /**
-     * Read-only HFL/SDL customer codes for an authorized partner.
+     * Read-only registered customer codes for an authorized partner.
      *
      * When enabled later, route MUST use:
      * auth:sanctum and throttle middleware.
@@ -60,15 +60,31 @@ final class ChinaCustomerCodeController extends Controller
             )->header('Cache-Control', 'private, no-store');
         }
 
+        // Existing scoped partner API remains read-only. Accept only public
+        // customer codes whose alphanumeric prefix is registered in HFL.
+        $allowedPrefixes = DB::table('customer_id_prefixes')
+            ->pluck('prefix')->all();
         $seen = [];
 
         foreach ($codes as $code) {
-            if (
-                !is_string($code) ||
-                preg_match('/^(?:HFL|SDL)[0-9]+$/D', $code) !== 1 ||
-                strlen($code) > 32 ||
-                isset($seen[$code])
-            ) {
+            $valid = is_string($code)
+                && strlen($code) <= 20
+                && preg_match('/^[A-Z0-9]{3,20}$/D', $code) === 1;
+
+            if ($valid) {
+                $valid = false;
+                foreach ($allowedPrefixes as $prefix) {
+                    if (is_string($prefix)
+                        && preg_match('/^[A-Z0-9]{2,8}$/D', $prefix) === 1
+                        && str_starts_with($code, $prefix)
+                        && preg_match('/^[A-Z0-9]{1,12}$/D', substr($code, strlen($prefix))) === 1) {
+                        $valid = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!$valid || isset($seen[$code])) {
                 return response()->json(
                     ['message' => 'Customer code verification failed'],
                     503

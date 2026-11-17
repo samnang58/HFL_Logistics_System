@@ -33,6 +33,28 @@ class CustomerController extends CrudController
         'created_by' => 'nullable|integer|exists:users,id',
     ];
 
+    private static function validateRegisteredCustomerId($attribute, $value, $fail): void
+    {
+        if (!is_string($value) || preg_match('/^[A-Z0-9]{3,20}$/D', $value) !== 1) {
+            $fail('Customer ID must contain a registered prefix and 1–12 letters/numbers.');
+            return;
+        }
+
+        // Resolve the ID using registered prefixes, not an alphabetic-only regex.
+        // Overlapping prefixes are disallowed when registering new ones.
+        $prefixes = DB::table('customer_id_prefixes')->pluck('prefix');
+        foreach ($prefixes as $prefix) {
+            if (is_string($prefix)
+                && preg_match('/^[A-Z0-9]{2,8}$/D', $prefix) === 1
+                && str_starts_with($value, $prefix)
+                && preg_match('/^[A-Z0-9]{1,12}$/D', substr($value, strlen($prefix))) === 1) {
+                return;
+            }
+        }
+
+        $fail('Customer ID needs a registered prefix and 1–12 letters/numbers.');
+    }
+
     protected function searchColumns(): array
     {
         return [
@@ -143,7 +165,7 @@ class CustomerController extends CrudController
         $rules['customer_id'] = [
             'required',
             'string',
-            'regex:/^(HFL|SDL)[0-9]{1,12}$/',
+            static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
             Rule::unique('customers', 'customer_id'),
             Rule::unique('customers', 'customer_code'),
         ];
@@ -153,8 +175,8 @@ class CustomerController extends CrudController
         $data = $request->validate($rules, [
             'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
             'username.unique' => 'This username is already used by another customer.',
-            'customer_id.required' => 'Please enter a manual Customer ID (HFL or SDL plus digits).',
-            'customer_id.regex' => 'Customer ID must be HFL or SDL followed by 1–12 digits.',
+            'customer_id.required' => 'Please enter a manual Customer ID (registered prefix plus letters/numbers).',
+            'customer_id.regex' => 'Customer ID must use a registered prefix followed by 1–12 letters/numbers.',
             'customer_id.unique' => 'This Customer ID is already in use.',
             'password.required' => 'Password is required so the customer can sign in.',
         ]);
@@ -217,7 +239,7 @@ class CustomerController extends CrudController
             $rules['username'][] = Rule::unique('customers', 'username')->ignore($customer->id);
             $rules['customer_id'] = [
                 'sometimes', 'required', 'string',
-                'regex:/^(HFL|SDL)[0-9]{1,12}$/',
+                static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
                 Rule::unique('customers', 'customer_id')->ignore($customer->id),
                 Rule::unique('customers', 'customer_code')->ignore($customer->id),
             ];
@@ -225,7 +247,7 @@ class CustomerController extends CrudController
             $data = $request->validate($rules, [
                 'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
                 'username.unique' => 'This username is already used by another customer.',
-                'customer_id.regex' => 'Customer ID must be HFL or SDL followed by 1–12 digits.',
+                'customer_id.regex' => 'Customer ID must use a registered prefix followed by 1–12 letters/numbers.',
                 'customer_id.unique' => 'This Customer ID is already used by another customer.',
             ]);
 
