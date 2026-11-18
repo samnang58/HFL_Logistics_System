@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Download, Upload, Filter, RotateCcw, Eye, Pencil, MoreHorizontal, Printer, Package, Truck, CheckCircle2, Clock3, AlertTriangle, Users, UserRound, Crown, Database, Plane, Ship, Tag, Boxes, Settings, Bell, Globe2, Building2, MapPin, Mail, Phone, Wrench, Save, RefreshCw, FileSpreadsheet, XCircle, CircleDollarSign, ChevronDown } from 'lucide-react';
 import PrintPackageModal from './PrintPackageModal.jsx';
 import userApi from '../services/userApi.js';
+import StaffAvatar from '../components/StaffAvatar.jsx';
 import WarehouseManagement from './WarehouseManagement.jsx';
 import { formatHflDateTime } from '../utils/dateTime.js';
 
@@ -42,6 +43,7 @@ export function AppUser(){
   const [role,setRole]=useState('');
   const [modal,setModal]=useState(null);
   const [saving,setSaving]=useState(false);
+  const [photoFile,setPhotoFile]=useState(null);
   const [form,setForm]=useState({
     name:'',email:'',phone:'',department:'Sales',
     password:'',role:'Sales',permissions:[]
@@ -168,6 +170,7 @@ const permissions = permissionGroups.flatMap(group => group.keys);
 
   const openCreate=()=>{
     setError('');
+    setPhotoFile(null);
     setForm({
       name:'',email:'',phone:'',department:'Sales',
       password:'',role:'Sales',permissions:[]
@@ -177,6 +180,7 @@ const permissions = permissionGroups.flatMap(group => group.keys);
 
   const openEdit=(u)=>{
     setError('');
+    setPhotoFile(null);
     setForm({
       id:u.id,
       name:u.name||'',
@@ -214,10 +218,28 @@ const permissions = permissionGroups.flatMap(group => group.keys);
       };
       if(modal==='create') body.password=form.password;
 
-      await (modal==='create'
+      const saved = await (modal==='create'
         ? userApi.create(body)
         : userApi.update(form.id,body));
-
+      const savedId = modal==='create' ? saved?.id : form.id;
+      if (photoFile) {
+        if (!savedId) {
+          setError('Staff was saved but its ID was not returned. Reopen Edit Staff to upload the photo.');
+          setModal(null);
+          await load();
+          return;
+        }
+        try {
+          await userApi.uploadAvatar(savedId, photoFile);
+        } catch (_photoError) {
+          setForm(f => ({...f, id: savedId, password: ''}));
+          setModal('edit');
+          await load();
+          setError('Staff details saved, but photo upload failed. Please choose the photo and retry.');
+          return;
+        }
+      }
+      setPhotoFile(null);
       setModal(null);
       await load();
     }catch(e){
@@ -334,79 +356,47 @@ const enableStaff=async(u)=>{
       <Button icon={RotateCcw} onClick={()=>{setSearch('');setRole('');}}>Reset</Button>
     </div>
 
-    <TableShell title="👥 Staff List" subtitle={loading?'Loading staff...':`Showing ${usersList.length} staff members`}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs">
-            <tr>
-             {['#','Full Name','Email','Phone','Department','Role','Status','Permissions','Created At','Action'].map(h=><th key={h} className="text-left px-3 py-3 whitespace-nowrap">{h}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {usersList.map((u,i)=><tr className="border-t" key={u.id}>
-              <td className="px-3 py-2">{i+1}</td>
-              <td className="px-3 py-2 font-semibold">{u.name}</td>
-              <td className="px-3 py-2">{u.email || '—'}</td>
-              <td className="px-3 py-2">{u.phone||'—'}</td>
-              <td className="px-3 py-2">{u.department||'—'}</td>
-              <td className="px-3 py-2">
-              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                u.is_active
-                  ? 'bg-green-50 text-green-700'
-                  : 'bg-red-50 text-red-700'
-              }`}>
-                {u.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </td>
-              <td className="px-3 py-2 text-xs text-slate-500">{(u.permissions||[]).length?u.permissions.join(', '):'Role defaults'}</td>
-              <td className="px-3 py-2 whitespace-nowrap">{u.created_at?formatHflDateTime(u.created_at):'—'}</td>
-              <td className="px-3 py-2">
-                <div className="flex flex-wrap gap-3 text-slate-500">
-                {String(u.role||'').trim().toLowerCase()!=='super admin'&&(
-                <>
-                  <button
-                    type="button"
-                    className="text-xs hover:text-blue-600"
-                    onClick={()=>openEdit(u)}
-                  >
-                    Edit
-                  </button>
-
-                  <button
-                    type="button"
-                    className="text-xs hover:text-blue-600"
-                    onClick={()=>reset(u)}
-                  >
-                    Reset PW
-                  </button>
-
-                  {u.is_active?(
-                    <button
-                      type="button"
-                      className="text-xs text-red-500 hover:text-red-700"
-                      onClick={()=>disableStaff(u)}
-                    >
-                      Disable
-                    </button>
-                  ):(
-                    <button
-                      type="button"
-                      className="text-xs text-green-600 hover:text-green-700"
-                      onClick={()=>enableStaff(u)}
-                    >
-                      Enable
-                    </button>
+    <div className="bg-white border border-slate-200 rounded-xl p-4">
+      <h3 className="text-sm font-semibold text-slate-800 mb-4">👥 Staff List</h3>
+      {loading ? <p className="text-sm text-slate-500 py-8 text-center">Loading staff...</p> : null}
+      {!loading && !usersList.length ? <p className="text-sm text-slate-500 py-8 text-center">No staff found.</p> : null}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {usersList.map(u => {
+          const isSuper = String(u.role || '').trim().toLowerCase() === 'super admin';
+          const permissionCount = Array.isArray(u.permissions) ? u.permissions.length : 0;
+          return (
+            <div key={u.id} className="border border-slate-200 rounded-xl p-4 flex flex-col gap-3 min-w-0 bg-white shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <StaffAvatar id={u.id} name={u.name} hasAvatar={u.has_avatar} version={u.updated_at} className="w-14 h-14" />
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm font-semibold text-slate-900 break-words">{u.name || 'Unnamed staff'}</h4>
+                  <p className="text-xs text-slate-500 break-words">{u.role || '—'} · {u.department || '—'}</p>
+                  <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs ${u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                    {u.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+              </div>
+              <div className="text-xs text-slate-600 space-y-1 min-w-0">
+                <p className="truncate" title={u.email || ''}>{u.email || 'No email'}</p>
+                <p className="truncate" title={u.phone || ''}>{u.phone || 'No phone'}</p>
+                <p className="text-slate-500">{permissionCount} assigned permissions</p>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-3 mt-auto border-t border-slate-100">
+                {!isSuper ? <>
+                  <button type="button" onClick={() => openEdit(u)} className="px-2.5 py-1.5 text-xs rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100">Edit / Photo</button>
+                  <button type="button" onClick={() => reset(u)} className="px-2.5 py-1.5 text-xs rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50">Reset PW</button>
+                  {u.is_active ? (
+                    <button type="button" onClick={() => disableStaff(u)} className="px-2.5 py-1.5 text-xs rounded-md text-red-600 hover:bg-red-50">Disable</button>
+                  ) : (
+                    <button type="button" onClick={() => enableStaff(u)} className="px-2.5 py-1.5 text-xs rounded-md text-emerald-700 hover:bg-emerald-50">Enable</button>
                   )}
-                </>
-              )}
+                </> : <span className="text-xs text-slate-400">Protected Super Admin</span>}
+              </div>
             </div>
-              </td>
-            </tr>)}
-            {!loading&&!usersList.length&&<tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">No staff found.</td></tr>}
-          </tbody>
-        </table>
+          );
+        })}
       </div>
-    </TableShell>
+    </div>
 
     {modal&&<div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl w-full max-w-2xl shadow-xl max-h-[90vh] overflow-y-auto">
@@ -419,6 +409,27 @@ const enableStaff=async(u)=>{
         </div>
 
         <div className="p-5 grid md:grid-cols-2 gap-4">
+          <div className="md:col-span-2 rounded-xl border border-slate-200 p-3 flex items-center gap-4">
+            {modal === 'edit' ? (
+              <StaffAvatar id={form.id} name={form.name} hasAvatar={usersList.find(u => u.id === form.id)?.has_avatar} version={usersList.find(u => u.id === form.id)?.updated_at} className="w-16 h-16" />
+            ) : <StaffAvatar name={form.name} className="w-16 h-16" />}
+            <label className="block text-sm flex-1 min-w-0">
+              <span className="block font-medium mb-1">Staff Profile Photo (optional)</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-xs text-slate-600"
+                onChange={e => {
+                  const file = e.target.files?.[0] || null;
+                  if (file && (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024)) {
+                    setError('Photo must be JPG, PNG or WebP, at most 2 MB.');
+                    setPhotoFile(null);
+                    e.target.value = '';
+                    return;
+                  }
+                  setPhotoFile(file);
+                  setError('');
+                }} />
+              <span className="block text-xs text-slate-400 mt-1">JPG, PNG, WebP · 2 MB maximum. Saved securely by HFL Server.</span>
+            </label>
+          </div>
           <label className="text-sm">Full Name *
             <input required className="mt-1 w-full h-10 border rounded-lg px-3" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>
           </label>

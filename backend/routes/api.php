@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -9,6 +8,7 @@ use App\Http\Controllers\CustomerAuthController;
 use App\Http\Controllers\CustomerShipmentController;
 use App\Http\Controllers\CustomerWarehouseController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\StaffAvatarController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerIdPrefixController;
 use App\Http\Controllers\PackageController;
@@ -90,6 +90,11 @@ Route::prefix('v1')->group(function () {
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
+        // Photo bytes require an authenticated active staff session; files stay private.
+        Route::get('/users/{id}/avatar', [StaffAvatarController::class, 'show'])
+            ->whereNumber('id');
+        Route::post('/auth/me/avatar', [StaffAvatarController::class, 'uploadMine'])
+            ->middleware(['super-admin', 'throttle:15,1']);
 
         /*
         |--------------------------------------------------------------------------
@@ -137,6 +142,9 @@ Route::prefix('v1')->group(function () {
                 UserController::class,
                 'resetPassword',
             ]);
+            Route::post('/users/{id}/avatar', [StaffAvatarController::class, 'upload'])
+                ->whereNumber('id')
+                ->middleware('throttle:15,1');
         });
 
         /*

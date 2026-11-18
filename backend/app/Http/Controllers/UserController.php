@@ -104,13 +104,19 @@ class UserController extends ApiController
             'updated_at',
         ];
 
-        foreach (['phone', 'department', 'is_active'] as $column) {
+        foreach (['phone', 'department', 'is_active', 'avatar_path'] as $column) {
             if (Schema::hasColumn('users', $column)) {
                 $columns[] = $column;
             }
         }
 
         return $columns;
+    }
+
+    private function staffResponse(User $user): array
+    {
+        $publicColumns = array_values(array_diff($this->staffColumns(), ['avatar_path']));
+        return array_merge($user->only($publicColumns), ['has_avatar' => $user->has_avatar]);
     }
 
     private function staffFieldsReady(): bool
@@ -263,7 +269,7 @@ class UserController extends ApiController
         $user = User::create($data);
 
         return $this->ok(
-            $user->only($this->staffColumns()),
+            $this->staffResponse($user->fresh()),
             'Staff created successfully'
         );
     }
@@ -309,7 +315,7 @@ class UserController extends ApiController
         });
 
         return $this->ok(
-            $user->fresh()->only($this->staffColumns()),
+            $this->staffResponse($user->fresh()),
             'Staff updated successfully'
         );
     }
