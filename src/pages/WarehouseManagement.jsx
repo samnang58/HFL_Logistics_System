@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Pencil,
+  Plus,
   Warehouse,
   Phone,
   MapPin,
@@ -11,7 +12,8 @@ import {
 } from "lucide-react";
 
 import {
-  listWarehouses,
+  listAllWarehouses,
+  createWarehouse,
   updateWarehouse,
 } from "../services/warehouseApi.js";
 
@@ -33,6 +35,7 @@ export default function WarehouseManagement() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null);
+  const [formError, setFormError] = useState("");
   const [form, setForm] = useState(emptyForm);
 
   const load = async () => {
@@ -40,7 +43,7 @@ export default function WarehouseManagement() {
     setError("");
 
     try {
-      const data = await listWarehouses();
+      const data = await listAllWarehouses();
       setWarehouses(Array.isArray(data) ? data : []);
     } catch (e) {
       setError(e?.message || "Failed to load warehouses.");
@@ -52,6 +55,12 @@ export default function WarehouseManagement() {
   useEffect(() => {
     load();
   }, []);
+
+  const openAdd = () => {
+    setForm({ ...emptyForm });
+    setFormError("");
+    setModal("add");
+  };
 
   const openEdit = (warehouse) => {
     setForm({
@@ -68,13 +77,14 @@ export default function WarehouseManagement() {
     });
 
     setModal("edit");
-    setError("");
+    setFormError("");
   };
 
   const closeModal = () => {
     if (saving) return;
     setModal(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
+    setFormError("");
   };
 
   const updateField = (field, value) => {
@@ -84,27 +94,47 @@ export default function WarehouseManagement() {
     }));
   };
 
-  const save = async () => {
-    if (!form.id) {
-      setError("Warehouse record is required.");
+  const save = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    setFormError("");
+    if (!form.name.trim() || !form.country.trim() || (modal === "add" && !form.code.trim())) {
+      setFormError("Warehouse code, name and country are required.");
       return;
     }
-
-    setSaving(true);
-    setError("");
-
+    if (modal === "edit" && !form.id) {
+      setFormError("Warehouse record is required.");
+      return;
+    }
     const payload = {
-      phone: form.phone.trim() || null,
+      name: form.name.trim(),
+      country: form.country.trim(),
+      shipping_mode: form.shipping_mode,
       address: form.address.trim() || null,
+      contact_name: form.contact_name.trim() || null,
+      phone: form.phone.trim() || null,
+      receiving_requirement: form.receiving_requirement.trim() || null,
+      status: form.status,
     };
-
+    setSaving(true);
     try {
-      await updateWarehouse(form.id, payload);
-
-      closeModal();
+      if (modal === "add") {
+        await createWarehouse({ ...payload, code: form.code.trim() });
+      } else {
+        await updateWarehouse(form.id, payload);
+      }
+      setModal(null);
+      setForm({ ...emptyForm });
       await load();
     } catch (e) {
-      setError(e?.message || "Unable to save warehouse.");
+      if (e?.status === 403) {
+        setFormError("You do not have permission to manage warehouses.");
+      } else if (e?.status === 422) {
+        const messages = Object.values(e.errors || {}).flat().filter(v => typeof v === "string");
+        setFormError(messages.join(" ") || "Please check the warehouse fields.");
+      } else {
+        setFormError("Unable to confirm save. Check the warehouse list before retrying.");
+      }
     } finally {
       setSaving(false);
     }
@@ -131,7 +161,11 @@ export default function WarehouseManagement() {
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={openAdd} disabled={saving}
+            className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-2 hover:bg-blue-700 disabled:opacity-60">
+            <Plus size={16} /> Add Warehouse
+          </button>
           <button
             onClick={load}
             className="h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold flex items-center gap-2 hover:bg-slate-50"
@@ -211,7 +245,8 @@ export default function WarehouseManagement() {
           </div>
         ) : warehouses.length === 0 ? (
           <div className="p-10 text-center text-slate-400">
-            No warehouses found.
+            <p>No warehouses found.</p>
+            {!error && <button type="button" onClick={openAdd} className="mt-3 text-blue-600 font-semibold hover:underline">Add your first warehouse</button>}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -267,6 +302,8 @@ export default function WarehouseManagement() {
                           </span>
                         </div>
 
+                        <div className="text-sm">Shipping Mode: {warehouse.shipping_mode || "—"}</div>
+                        {warehouse.contact_name && <div className="text-sm">Contact: {warehouse.contact_name}</div>}
                         <div className="flex gap-2">
                           <Phone
                             size={16}
@@ -307,92 +344,73 @@ export default function WarehouseManagement() {
       {/* Modal */}
       {modal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-xl max-h-[90vh] overflow-y-auto">
+          <form onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="warehouse-modal-title" className="bg-white rounded-2xl w-full max-w-2xl shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="p-5 border-b flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg">
-                  Edit Warehouse Location
+                <h3 id="warehouse-modal-title" className="font-bold text-lg">
+                  {modal === "add" ? "Add Warehouse" : "Edit Warehouse Location"}
                 </h3>
 
                 <p className="text-xs text-slate-400 mt-1">
-                  Only warehouse phone and address can be edited.
+                  {modal === "add" ? "Create a warehouse location." : "Update location details. The existing warehouse code is preserved."}
                 </p>
               </div>
 
               <button
+                type="button"
                 onClick={closeModal}
+                disabled={saving}
+                aria-label="Close"
                 className="text-slate-400 hover:text-slate-700"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="p-5 grid gap-5">
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Warehouse
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <h3 className="font-bold text-slate-900">
-                    {form.name || "Warehouse"}
-                  </h3>
-
-                  {form.code && (
-                    <span className="px-2 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
-                      {form.code}
-                    </span>
-                  )}
-
-                  {form.shipping_mode && (
-                    <span className="px-2 py-1 rounded-full bg-violet-50 text-violet-600 text-xs font-semibold">
-                      {form.shipping_mode === "SEA"
-                        ? "🚢 SEA"
-                        : form.shipping_mode === "AIR"
-                          ? "✈️ AIR"
-                          : "🚚 LAND"}
-                    </span>
-                  )}
-
-                  {form.country && (
-                    <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
-                      {form.country}
-                    </span>
-                  )}
-                </div>
-
-                <p className="mt-2 text-xs text-slate-500">
-                  System information is read-only. Only phone number and address can be changed.
-                </p>
-              </div>
-
-              <label className="text-sm font-medium">
-                Warehouse Phone
-                <input
-                  className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3"
-                  value={form.phone}
-                  onChange={(e) =>
-                    updateField("phone", e.target.value)
-                  }
-                  placeholder="+8618219585523"
-                />
-              </label>
-
-              <label className="text-sm font-medium">
-                Address
-                <textarea
-                  className="mt-1 w-full min-h-28 border border-slate-200 rounded-lg px-3 py-2"
-                  value={form.address}
-                  onChange={(e) =>
-                    updateField("address", e.target.value)
-                  }
-                  placeholder="Warehouse address"
-                />
-              </label>
+            <div className="p-5 grid gap-4">
+              {formError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{formError}</div>}
+              <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium">Warehouse Code *
+                  <input required={modal === "add"} maxLength={100} readOnly={modal === "edit"}
+                    className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3 read-only:bg-slate-100"
+                    value={form.code} onChange={e => updateField("code", e.target.value)} placeholder="e.g. CN-GZ-LAND" />
+                </label>
+                <label className="text-sm font-medium">Warehouse Name *
+                  <input required maxLength={255} className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3"
+                    value={form.name} onChange={e => updateField("name", e.target.value)} placeholder="Warehouse name" />
+                </label>
+                <label className="text-sm font-medium">Country *
+                  <input required maxLength={100} className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3"
+                    value={form.country} onChange={e => updateField("country", e.target.value)} />
+                </label>
+                <label className="text-sm font-medium">Shipping Mode *
+                  <select className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3" value={form.shipping_mode} onChange={e => updateField("shipping_mode", e.target.value)}>
+                    <option value="LAND">Land / 陆运</option><option value="SEA">Sea / 海运</option><option value="AIR">Air / 空运</option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium sm:col-span-2">Warehouse Address / 仓库地址
+                  <textarea className="mt-1 w-full min-h-28 border border-slate-200 rounded-lg px-3 py-2" value={form.address} onChange={e => updateField("address", e.target.value)} placeholder="Warehouse address" />
+                </label>
+                <label className="text-sm font-medium">Contact Name / 收货人
+                  <input maxLength={255} className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3" value={form.contact_name} onChange={e => updateField("contact_name", e.target.value)} />
+                </label>
+                <label className="text-sm font-medium">Warehouse Phone / 电话
+                  <input type="tel" maxLength={100} className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3" value={form.phone} onChange={e => updateField("phone", e.target.value)} />
+                </label>
+                <label className="text-sm font-medium sm:col-span-2">Receiving Requirement / 收货要求
+                  <textarea className="mt-1 w-full min-h-24 border border-slate-200 rounded-lg px-3 py-2" value={form.receiving_requirement} onChange={e => updateField("receiving_requirement", e.target.value)} />
+                </label>
+                <label className="text-sm font-medium">Status
+                  <select className="mt-1 w-full h-11 border border-slate-200 rounded-lg px-3" value={form.status} onChange={e => updateField("status", e.target.value)}>
+                    <option value="active">Active</option><option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </fieldset>
             </div>
 
             <div className="p-5 border-t flex justify-end gap-2">
               <button
+                type="button"
                 onClick={closeModal}
                 disabled={saving}
                 className="h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold"
@@ -401,15 +419,15 @@ export default function WarehouseManagement() {
               </button>
 
               <button
-                onClick={save}
+                type="submit"
                 disabled={saving}
                 className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-60"
               >
                 <Save size={16} />
-                {saving ? "Saving..." : "Save Changes"}
+                {saving ? "Saving..." : modal === "add" ? "Save Warehouse" : "Save Changes"}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

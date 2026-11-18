@@ -20,11 +20,13 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenuClick={() => setMobileOpen((v) => !v)} darkMode={darkMode} setDarkMode={setDarkMode} />
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6 bg-[#f6f8fb]">
-          <div className="max-w-[1600px] mx-auto flex flex-col gap-5">
+        <main className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6 bg-[#f6f8fb]">
+          <div className="max-w-[1600px] mx-auto min-h-full flex flex-col gap-5">
             <Breadcrumb />
             <Outlet />
-            <Footer />
+            <div className="mt-auto">
+              <Footer />
+            </div>
           </div>
         </main>
       </div>

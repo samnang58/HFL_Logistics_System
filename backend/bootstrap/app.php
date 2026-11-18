@@ -1,4 +1,3 @@
-
 <?php
 
 date_default_timezone_set('Asia/Phnom_Penh');
@@ -20,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up'
     )
     ->withMiddleware(function (Middleware $middleware) {
+    $middleware->prepend(\App\Http\Middleware\RestrictChinaCustomerToken::class);
+
         $middleware->append(AuditMutations::class);
 
         $middleware->alias([

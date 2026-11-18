@@ -6,7 +6,9 @@ use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CustomerController extends CrudController
 {
@@ -31,10 +33,33 @@ class CustomerController extends CrudController
         'created_by' => 'nullable|integer|exists:users,id',
     ];
 
+    private static function validateRegisteredCustomerId($attribute, $value, $fail): void
+    {
+        if (!is_string($value) || preg_match('/^[A-Z0-9]{3,20}$/D', $value) !== 1) {
+            $fail('Customer ID must contain a registered prefix and 1–12 letters/numbers.');
+            return;
+        }
+
+        // Resolve the ID using registered prefixes, not an alphabetic-only regex.
+        // Overlapping prefixes are disallowed when registering new ones.
+        $prefixes = DB::table('customer_id_prefixes')->pluck('prefix');
+        foreach ($prefixes as $prefix) {
+            if (is_string($prefix)
+                && preg_match('/^[A-Z0-9]{2,8}$/D', $prefix) === 1
+                && str_starts_with($value, $prefix)
+                && preg_match('/^[A-Z0-9]{1,12}$/D', substr($value, strlen($prefix))) === 1) {
+                return;
+            }
+        }
+
+        $fail('Customer ID needs a registered prefix and 1–12 letters/numbers.');
+    }
+
     protected function searchColumns(): array
     {
         return [
             'customer_id',
+            'customer_code',
             'username',
             'full_name',
             'company_name',
@@ -136,41 +161,37 @@ class CustomerController extends CrudController
     public function store(Request $request)
     {
         $rules = $this->rules;
+        // The new Customer ID is entered manually in Customer Management.
+        $rules['customer_id'] = [
+            'required',
+            'string',
+            static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
+            Rule::unique('customers', 'customer_id'),
+            Rule::unique('customers', 'customer_code'),
+        ];
         $rules['username'][] = Rule::unique('customers', 'username');
         $rules['password'] = 'required|string|min:6|max:100';
 
         $data = $request->validate($rules, [
             'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
             'username.unique' => 'This username is already used by another customer.',
+            'customer_id.required' => 'Please enter a manual Customer ID (registered prefix plus letters/numbers).',
+            'customer_id.regex' => 'Customer ID must use a registered prefix followed by 1–12 letters/numbers.',
+            'customer_id.unique' => 'This Customer ID is already in use.',
             'password.required' => 'Password is required so the customer can sign in.',
         ]);
 
-        // Generate the public HFL Customer ID.
-        // Format: HFL00001, HFL00002, ...
-        // The sequence is based on the highest numeric HFL Customer ID,
-        // not the database auto-increment id, so deleted/legacy rows do not
-        // accidentally change the numbering format.
-        $lastCustomer = Customer::query()
-            ->where('customer_id', 'like', 'HFL%')
-            ->orderByDesc('id')
-            ->get(['customer_id'])
-            ->first(function ($customer) {
-                return preg_match('/^HFL(\\d{5})$/', (string) $customer->customer_id);
-            });
+        // Use the exact manual ID as the existing customer_id and the unique customer_code.
+        // This keeps Customer Management, Packages and Finance using the same public ID.
+        $customerId = $data['customer_id'];
+        $data['customer_code'] = $customerId;
 
-        $lastNumber = $lastCustomer
-            ? (int) substr($lastCustomer->customer_id, 3)
-            : 0;
-
-        $nextNumber = $lastNumber + 1;
-
-        do {
-            $customerId = 'HFL' . str_pad((string) $nextNumber, 5, '0', STR_PAD_LEFT);
-            $nextNumber++;
-        } while (Customer::where('customer_id', $customerId)->exists());
-
-        $data['customer_id'] = $customerId;
-        // Keep username separate from the Customer ID for backward compatibility.
+        // Preserve the existing username behaviour, including the blank = Customer ID option.
+        if (empty($data['username']) && Customer::where('username', $customerId)->exists()) {
+            throw ValidationException::withMessages([
+                'username' => 'Customer ID is already used as another account username.',
+            ]);
+        }
         $data['username'] = ($data['username'] ?? null) ?: $customerId;
         $data['password'] = Hash::make($data['password']);
         $data['status'] = $data['status'] ?? 'Active';
@@ -206,72 +227,138 @@ class CustomerController extends CrudController
 
     public function update(Request $request, $id)
     {
-        $customer = Customer::where(function ($q) {
-                $q->whereNull('customer_id')
-                  ->orWhere('customer_id', 'not like', 'HFLTEST%');
-            })->findOrFail($id);
+        // Editing keeps the existing database primary key; only an explicit
+        // customer_id field requests a public Customer ID change.
+        return DB::transaction(function () use ($request, $id) {
+            $customer = Customer::where(function ($q) {
+                    $q->whereNull('customer_id')
+                      ->orWhere('customer_id', 'not like', 'HFLTEST%');
+                })->lockForUpdate()->findOrFail($id);
 
-        $rules = $this->rules;
-        $rules['username'][] = Rule::unique('customers', 'username')->ignore($customer->id);
+            $rules = $this->rules;
+            $rules['username'][] = Rule::unique('customers', 'username')->ignore($customer->id);
+            $rules['customer_id'] = [
+                'sometimes', 'required', 'string',
+                static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
+                Rule::unique('customers', 'customer_id')->ignore($customer->id),
+                Rule::unique('customers', 'customer_code')->ignore($customer->id),
+            ];
 
-        $data = $request->validate($rules, [
-            'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
-            'username.unique' => 'This username is already used by another customer.',
-        ]);
+            $data = $request->validate($rules, [
+                'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
+                'username.unique' => 'This username is already used by another customer.',
+                'customer_id.regex' => 'Customer ID must use a registered prefix followed by 1–12 letters/numbers.',
+                'customer_id.unique' => 'This Customer ID is already used by another customer.',
+            ]);
 
-        // Customer ID and audit owner must remain unchanged.
-        // created_by is always the user who originally created the customer.
-        unset(
-            $data['customer_id'],
-            $data['created_by']
-        );
+            // The creator and database id never change on edit.
+            unset($data['created_by']);
 
-        // Blank username keeps the current one; blank password keeps the current password.
-        if (empty($data['username'])) {
-            unset($data['username']);
-        }
+            if (array_key_exists('customer_id', $data)) {
+                $newId = $data['customer_id'];
+                $previousId = (string) ($customer->customer_id ?? '');
+                $previousCode = (string) ($customer->customer_code ?? '');
 
-        if (!empty($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        } else {
-            unset($data['password']);
-        }
-
-        // Validate Sales Owner
-        if (array_key_exists('sales_owner_id', $data)) {
-
-            if (!empty($data['sales_owner_id'])) {
-
-                $salesOwner = User::where(
-                    'id',
-                    $data['sales_owner_id']
-                )
-                    ->where('role', 'Sales')
-                    ->first();
-
-                if (!$salesOwner) {
-                    return $this->fail(
-                        'Selected Sales Owner is not a valid Sales user.',
-                        [],
-                        422
+                if ($newId !== $previousId || ($previousCode !== '' && $newId !== $previousCode)) {
+                    // Package, invoice, payment and other HFL tables can refer
+                    // to public IDs without foreign keys. Never orphan them.
+                    $references = DB::select(<<<'SQL'
+SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE
+FROM information_schema.COLUMNS c
+JOIN information_schema.TABLES t
+  ON t.TABLE_SCHEMA = c.TABLE_SCHEMA
+ AND t.TABLE_NAME = c.TABLE_NAME
+WHERE c.TABLE_SCHEMA = DATABASE()
+  AND t.TABLE_TYPE = 'BASE TABLE'
+  AND c.TABLE_NAME <> 'customers'
+  AND c.COLUMN_NAME IN (
+    'customer_id', 'customer_code', 'customer_db_id',
+    'customer_record_id', 'customer_username', 'client_id', 'client_code'
+  )
+SQL
                     );
+
+                    $oldIdentifiers = array_values(array_unique(array_filter([
+                        $previousId, $previousCode, (string) ($customer->username ?? ''),
+                    ], static fn ($value) => $value !== '')));
+
+                    foreach ($references as $ref) {
+                        $table = (string) $ref->TABLE_NAME;
+                        $column = (string) $ref->COLUMN_NAME;
+                        $type = strtolower((string) $ref->DATA_TYPE);
+
+                        if (!preg_match('/^[A-Za-z0-9_]+$/D', $table)
+                            || !preg_match('/^[A-Za-z0-9_]+$/D', $column)) {
+                            throw ValidationException::withMessages([
+                                'customer_id' => 'Customer ID cannot be changed until linked records are reviewed.',
+                            ]);
+                        }
+
+                        $numericTypes = ['bigint', 'int', 'integer', 'smallint', 'mediumint', 'tinyint', 'decimal'];
+                        $textTypes = ['varchar', 'char', 'text', 'tinytext', 'mediumtext', 'longtext'];
+
+                        if (in_array($type, $numericTypes, true)) {
+                            $values = [(int) $customer->id];
+                        } elseif (in_array($type, $textTypes, true)) {
+                            $values = $oldIdentifiers;
+                        } else {
+                            throw ValidationException::withMessages([
+                                'customer_id' => 'Customer ID change needs a linked-record review.',
+                            ]);
+                        }
+
+                        if ($values && DB::table($table)->whereIn($column, $values)->exists()) {
+                            throw ValidationException::withMessages([
+                                'customer_id' => 'This customer has related records. Keep the existing Customer ID, or migrate its references first.',
+                            ]);
+                        }
+                    }
                 }
 
-                $data['sales_owner'] = $salesOwner->name;
-
-            } else {
-                $data['sales_owner'] = null;
+                // Keep both public ID columns aligned when ID edit is requested.
+                $data['customer_code'] = $newId;
             }
-        }
 
-        $customer->update($data);
+            // Empty username/password preserve the existing login details.
+            if (empty($data['username'])) {
+                unset($data['username']);
+            }
 
-        return $this->ok(
-            $customer->fresh()->load(
-                'salesOwner:id,name,email,role',
-                'createdBy:id,name,email,role'
-            ),
-            'Customer updated successfully'
-        );
+            if (!empty($data['password'])) {
+                $data['password'] = Hash::make($data['password']);
+            } else {
+                unset($data['password']);
+            }
+
+            if (array_key_exists('sales_owner_id', $data)) {
+                if (!empty($data['sales_owner_id'])) {
+                    $salesOwner = User::where('id', $data['sales_owner_id'])
+                        ->where('role', 'Sales')->first();
+
+                    if (!$salesOwner) {
+                        return $this->fail(
+                            'Selected Sales Owner is not a valid Sales user.',
+                            [],
+                            422
+                        );
+                    }
+
+                    $data['sales_owner'] = $salesOwner->name;
+                } else {
+                    $data['sales_owner'] = null;
+                }
+            }
+
+            $customer->update($data);
+
+            return $this->ok(
+                $customer->fresh()->load(
+                    'salesOwner:id,name,email,role',
+                    'createdBy:id,name,email,role'
+                ),
+                'Customer updated successfully'
+            );
+        });
     }
+
 }

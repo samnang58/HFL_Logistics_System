@@ -9,6 +9,11 @@ export const userApi = {
   update: (id, body) => apiClient.put(`/users/${id}`, body).then(unwrap),
   remove: (id) => apiClient.delete(`/users/${id}`).then(unwrap),
   resetPassword: (id, password) => apiClient.post(`/users/${id}/reset-password`, { password }).then(unwrap),
+  uploadAvatar: (id, file) => {
+    const form = new FormData();
+    form.append('avatar', file);
+    return apiClient.post(`/users/${encodeURIComponent(id)}/avatar`, form).then(unwrap);
+  },
 };
 
 export default userApi;

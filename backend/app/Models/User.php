@@ -14,8 +14,16 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'avatar_path',
     ];
 
+
+    protected $appends = ['has_avatar'];
+
+    public function getHasAvatarAttribute(): bool
+    {
+        return !empty($this->attributes['avatar_path'] ?? null);
+    }
 
     protected $casts = [
         'email_verified_at' => 'datetime',

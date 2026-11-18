@@ -2,6 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Menu, Search, Bell, Globe, Sun, Moon, ChevronDown } from "lucide-react";
 import { NAV_SECTIONS } from "../data/navigation.js";
+import { useAuth } from "../auth/AuthContext.jsx";
+import StaffAvatar from "../components/StaffAvatar.jsx";
+import apiClient from "../api/apiClient.js";
 
 const NOTIFICATIONS = [
   { title: "New mobile user registered", time: "1 minute ago" },
@@ -33,6 +36,32 @@ const ALL_ROUTES = NAV_SECTIONS.flatMap((s) =>
 
 export default function Header({ onMenuClick, darkMode, setDarkMode }) {
   const navigate = useNavigate();
+  const { user, logout, refreshUser } = useAuth();
+  const selfPhotoRef = useRef(null);
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const [photoError, setPhotoError] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const isSuperAdmin = String(user?.role || '').trim().toLowerCase() === 'super admin';
+  const updateMyPhoto = async (file) => {
+    if (!file || !isSuperAdmin) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setPhotoError('Use JPG, PNG or WebP under 2 MB.');
+      return;
+    }
+    setPhotoUploading(true);
+    setPhotoError('');
+    try {
+      const body = new FormData();
+      body.append('avatar', file);
+      await apiClient.post('/auth/me/avatar', body);
+      await refreshUser();
+      setPhotoVersion(v => v + 1);
+    } catch (_error) {
+      setPhotoError('Photo could not be saved. Try again.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
   const [query, setQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
@@ -155,34 +184,36 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
 
         <div className="relative" ref={profileRef}>
           <button onClick={() => setShowProfile((v) => !v)} className="flex items-center gap-2 pl-2 border-l border-slate-200 h-9">
-            <img
-              src={`${import.meta.env.BASE_URL}img/profile.jpg`}
-              alt="System Admin"
-              className="w-8 h-8 rounded-full object-cover shrink-0"
-            />
-            <div className="hidden md:block text-left leading-tight">
-              <p className="text-[13px] font-medium text-slate-800">System Admin</p>
-              <p className="text-[11px] text-slate-400">System Administrator</p>
+            <StaffAvatar id={user?.id} name={user?.name} hasAvatar={user?.has_avatar}
+              version={`${user?.updated_at || ''}:${photoVersion}`} className="w-8 h-8" />
+            <div className="hidden md:block text-left leading-tight min-w-0 max-w-36">
+              <p className="text-[13px] font-medium text-slate-800 truncate">{user?.name || 'Staff'}</p>
+              <p className="text-[11px] text-slate-400 truncate">{user?.role || 'HFL User'}</p>
             </div>
             <ChevronDown size={13} className="hidden md:block text-slate-400" />
           </button>
+          <input ref={selfPhotoRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+            onChange={e => { const file = e.target.files?.[0]; if (file) updateMyPhoto(file); e.target.value = ''; }} />
           {showProfile && (
-            <div className="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-30">
-              
-                {["My Profile", "Account Settings", "Switch Company", "Log Out"].map((label) => (
-                <button
-                  key={label}
-                  onClick={() => {
-                    if (label === "Log Out") {
-                      localStorage.removeItem("hfl_auth_token");
-                      window.location.href = `${import.meta.env.BASE_URL}login`;
-                    }
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-                >
+            <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-30">
+              <div className="px-3 py-2 border-b border-slate-100">
+                <p className="text-sm font-semibold text-slate-800 truncate">{user?.name || 'Staff'}</p>
+                <p className="text-xs text-slate-500 truncate">{user?.role || 'HFL User'}</p>
+              </div>
+              {isSuperAdmin && (
+                <button type="button" disabled={photoUploading} onClick={() => selfPhotoRef.current?.click()}
+                  className="w-full text-left px-3 py-2 text-sm text-blue-700 hover:bg-slate-50 disabled:opacity-50">
+                  {photoUploading ? 'Saving photo...' : 'Update My Photo'}
+                </button>
+              )}
+              {photoError && <p className="text-xs text-red-600 px-3 py-2">{photoError}</p>}
+              {['My Profile', 'Account Settings', 'Switch Company'].map(label => (
+                <button key={label} type="button" className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
                   {label}
                 </button>
               ))}
+              <button type="button" onClick={async () => { setShowProfile(false); await logout(); navigate('/login', { replace: true }); }}
+                className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Log Out</button>
             </div>
           )}
         </div>
