@@ -62,3 +62,4 @@ Customer.csv
 # HFL private security files
 /CUSTOMER_LOGIN_CREDENTIALS_2026-09-29.md
 /backend/backups/hfl_logistics_backup_20261014_163745.sql
+/backend/storage/app/private/
