@@ -41,6 +41,7 @@ export const PAGE_PERMISSIONS = {
   "/finance/legacy-invoices": "invoice.view",
   "/finance/legacy-payments": "payment.view",
   "/reports": "report.view",
+  "/reports/staff-sales-performance": "report.view",
 
   "/hfl-settings": "settings.manage",
   "/test-data": "test-data.manage",

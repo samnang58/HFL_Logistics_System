@@ -25,6 +25,7 @@ const NAV_ITEM_PERMISSIONS = {
   income: "income.view",
   expenses: "expenses.view",
   reports: "report.view",
+  "staff-sales-performance": "report.view",
   users: "users.manage",
   roles: "users.manage",
   settings: "settings.manage",

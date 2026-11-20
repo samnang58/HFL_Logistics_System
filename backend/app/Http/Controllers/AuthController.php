@@ -58,7 +58,7 @@ class AuthController extends ApiController
         }
 
         // Create Sanctum token only for active staff.
-        $token = $user->createToken('hfl-web')->plainTextToken;
+        $token = $user->createToken('hfl-web', ['*'], now('Asia/Phnom_Penh')->endOfDay()->utc())->plainTextToken;
 
         return $this->ok([
             'token' => $token,

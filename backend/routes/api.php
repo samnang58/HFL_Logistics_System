@@ -713,6 +713,12 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('reports')->group(function () {
 
+            Route::get('/staff-sales-performance', [
+                \App\Http\Controllers\StaffSalesPerformanceController::class,
+                'index',
+            ])->middleware('permission:report.view');
+
+
             Route::get('/shipments', [
                 ReportController::class,
                 'shipments',

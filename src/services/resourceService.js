@@ -40,12 +40,12 @@ export const authService = {
   login: async (credentials) => {
     const result = await apiClient.post('/auth/login', credentials);
     const token = result?.data?.token || result?.token;
-    if (token) localStorage.setItem('hfl_auth_token', token);
+    if (token) sessionStorage.setItem('hfl_auth_token', token);
     return result;
   },
   me: () => apiClient.get('/auth/me'),
   logout: async () => {
     try { return await apiClient.post('/auth/logout', {}); }
-    finally { localStorage.removeItem('hfl_auth_token'); }
+    finally { sessionStorage.removeItem('hfl_auth_token'); }
   },
 };

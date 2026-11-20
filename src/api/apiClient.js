@@ -35,7 +35,7 @@ function normalizeError(payload, status) {
 async function request(path, options = {}) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), options.timeout || DEFAULT_TIMEOUT);
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = sessionStorage.getItem(TOKEN_KEY);
   const isFormData = options.body instanceof FormData;
   const headers = {
     Accept: 'application/json',

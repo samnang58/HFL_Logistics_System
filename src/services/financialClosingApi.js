@@ -26,7 +26,7 @@ export function reopenFinancialClosing(id, reason) {
 
 export async function exportFinancialClosings(filters = {}) {
   const query = queryString(filters);
-  const token = localStorage.getItem(AUTH_TOKEN_KEY);
+  const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
 

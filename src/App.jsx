@@ -49,6 +49,7 @@ import DeliveryManagement from "./pages/DeliveryManagement.jsx";
 import FinanceControlCenter from "./pages/FinanceControlCenter.jsx";
 import LegacyFinanceArchive from "./pages/LegacyFinanceArchive.jsx";
 import ReportsControlCenter from "./pages/ReportsControlCenter.jsx";
+import StaffSalesPerformance from "./pages/StaffSalesPerformance.jsx";
 import InvoicePrintView from "./pages/InvoicePrintView.jsx";
 import InvoiceBillDetail from "./pages/InvoiceBillDetail.jsx";
 import TestDataManagement from "./pages/TestDataManagement.jsx";
@@ -101,6 +102,7 @@ const BUILT_ROUTES = {
   "/finance/legacy-invoices": () => <LegacyFinanceArchive kind="invoices" />,
   "/finance/legacy-payments": () => <LegacyFinanceArchive kind="payments" />,
   "/reports": ReportsControlCenter,
+  "/reports/staff-sales-performance": StaffSalesPerformance,
 
   "/hfl-settings": HFLSettings,
   "/test-data": TestDataManagement,
