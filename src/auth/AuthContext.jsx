@@ -14,7 +14,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const loadUser = async () => {
-    const token = localStorage.getItem("hfl_auth_token");
+    const token = sessionStorage.getItem("hfl_auth_token");
 
     if (!token) {
       setUser(null);
@@ -30,7 +30,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error("Auth check failed:", error);
 
-      localStorage.removeItem("hfl_auth_token");
+      sessionStorage.removeItem("hfl_auth_token");
       setUser(null);
     } finally {
       setLoading(false);
@@ -38,7 +38,20 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
+    // Discard legacy persistent credentials.
+    localStorage.removeItem("hfl_auth_token");
+
+    const handleAuthExpired = () => {
+      sessionStorage.removeItem("hfl_auth_token");
+      setUser(null);
+    };
+
+    window.addEventListener("hfl:auth-expired", handleAuthExpired);
     loadUser();
+
+    return () => {
+      window.removeEventListener("hfl:auth-expired", handleAuthExpired);
+    };
   }, []);
 
   const login = async (identifier, password) => {
@@ -55,7 +68,7 @@ export function AuthProvider({ children }) {
       throw new Error("Login succeeded but no authentication token was returned.");
     }
 
-    localStorage.setItem("hfl_auth_token", token);
+    sessionStorage.setItem("hfl_auth_token", token);
 
     const meResponse = await authService.me();
     const currentUser =
@@ -72,7 +85,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error("Logout error:", error);
     } finally {
-      localStorage.removeItem("hfl_auth_token");
+      sessionStorage.removeItem("hfl_auth_token");
       setUser(null);
     }
   };

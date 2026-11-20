@@ -9,7 +9,7 @@ export default function StaffAvatar({ id, name, hasAvatar, version, className = 
     let active = true;
     let objectUrl = null;
     setImage(null);
-    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
     if (!id || !hasAvatar || !token) return () => { active = false; };
     const controller = new AbortController();
     (async () => {

@@ -40,7 +40,7 @@ final class ErpnextOperationalPipeline extends Command
             $this->error('Choose exactly one: --check, --dry-run, or --apply.');
             return self::FAILURE;
         }
-
+            
         try {
             $this->verifyEnvironment();
             if ($check) {
