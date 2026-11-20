@@ -45,6 +45,7 @@ export const NAV_SECTIONS = [
       { key: "income", label: "Income", icon: CircleDollarSign, path: "/finance" },
       { key: "expenses", label: "Expenses", icon: WalletCards, path: "/finance" },
       { key: "reports", label: "Reports & Audit", icon: BarChart3, path: "/reports" },
+      { key: "staff-sales-performance", label: "Staff Sales Performance", icon: BarChart3, path: "/reports/staff-sales-performance" },
     ],
   },
   {
