@@ -163,6 +163,11 @@ Route::prefix('v1')->group(function () {
             Route::apiResource('customers', CustomerController::class)
                 ->only(['index', 'show']);
 
+            Route::get('/customers/{id}/history', [
+                \App\Http\Controllers\CustomerEditHistoryController::class,
+                'index',
+            ])->whereNumber('id');
+
             Route::get('/customers/{id}/360', [
                 CustomerController::class,
                 'show360',

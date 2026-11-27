@@ -24,6 +24,7 @@ import {
   getCurrentUser,
   getCustomerIdPrefixes,
   addCustomerIdPrefix,
+  getCustomerEditHistory,
 } from '../services/customerApi.js';
 
 const cn = (...items) => items.filter(Boolean).join(' ');
@@ -142,7 +143,10 @@ function normalizeCustomer(customer) {
     createdBy:
       customer?.createdBy ??
       customer?.created_by_user ??
-      null,
+      (customer?.created_by &&
+      typeof customer.created_by === 'object'
+        ? customer.created_by
+        : null),
   };
 }
 
@@ -382,11 +386,54 @@ export default function CustomerManagement() {
   const [selected, setSelected] =
     useState(null);
 
+  const [customerEditHistory, setCustomerEditHistory] = useState([]);
+  const [customerHistoryLoading, setCustomerHistoryLoading] = useState(false);
+  const [customerHistoryError, setCustomerHistoryError] = useState('');
+
   const [message, setMessage] =
     useState('');
 
   const [errorMessage, setErrorMessage] =
     useState('');
+
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (modal !== 'view' || !selected?.id) {
+      setCustomerEditHistory([]);
+      setCustomerHistoryLoading(false);
+      setCustomerHistoryError('');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setCustomerEditHistory([]);
+    setCustomerHistoryLoading(true);
+    setCustomerHistoryError('');
+
+    getCustomerEditHistory(selected.id)
+      .then((history) => {
+        if (!cancelled) {
+          setCustomerEditHistory(history);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCustomerHistoryError('Unable to load customer edit history.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCustomerHistoryLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [modal, selected?.id]);
 
   async function loadData() {
     try {
@@ -1606,11 +1653,12 @@ export default function CustomerManagement() {
               </Field>
 
               <Field
-                label="Sales Owner"
+                label={selected ? "Original Sales Owner (locked)" : "Sales Owner"}
                 required
               >
                 <select
                   className={input}
+                  disabled={Boolean(selected)}
                   value={
                     form.salesOwnerId || ''
                   }
@@ -1885,6 +1933,85 @@ export default function CustomerManagement() {
                   }
                 />
               </div>
+
+              <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                <div className="text-xs font-semibold text-slate-600">
+                  Customer Ownership
+                </div>
+                <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <Info
+                    label="Created By"
+                    value={selected.createdBy?.name || 'Not available'}
+                  />
+                  <Info
+                    label="Original Sales Owner (locked)"
+                    value={getSalesOwnerName(selected)}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-slate-500">
+                  Updating customer details does not transfer Sales ownership.
+                  For existing customers, historical original ownership has
+                  not been independently verified.
+                </p>
+              </div>
+
+              <section className="mt-5 rounded-lg border border-slate-200 p-4">
+                <h4 className="font-semibold text-slate-900">
+                  Customer Edit History
+                </h4>
+                <p className="mt-1 text-xs text-slate-500">
+                  Recent recorded changes. Private field values are not shown.
+                </p>
+
+                {customerHistoryLoading ? (
+                  <p className="mt-3 text-sm text-slate-500">Loading history...</p>
+                ) : customerHistoryError ? (
+                  <p className="mt-3 text-sm text-red-600">
+                    {customerHistoryError}
+                  </p>
+                ) : customerEditHistory.length === 0 ? (
+                  <p className="mt-3 text-sm text-slate-500">
+                    No detailed edit history recorded yet.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    {customerEditHistory.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-lg border border-slate-100 bg-slate-50 p-3"
+                      >
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-800">
+                            {entry.user_name || 'System'}
+                          </span>
+                          <span className="text-xs text-slate-500">
+                            {entry.created_at
+                              ? new Intl.DateTimeFormat('en-GB', {
+                                  timeZone: 'Asia/Phnom_Penh',
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                }).format(new Date(entry.created_at))
+                              : 'Date unavailable'}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {(entry.changed_fields || []).map((field) => (
+                            <span
+                              key={field}
+                              className="rounded bg-white px-2 py-1 text-xs text-slate-600 border border-slate-200"
+                            >
+                              {field.replaceAll('_', ' ')}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
 
               <div className="flex justify-end gap-3 mt-6 pt-5 border-t border-slate-100">
                 <Button

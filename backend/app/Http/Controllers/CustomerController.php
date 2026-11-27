@@ -330,26 +330,65 @@ SQL
                 unset($data['password']);
             }
 
-            if (array_key_exists('sales_owner_id', $data)) {
-                if (!empty($data['sales_owner_id'])) {
-                    $salesOwner = User::where('id', $data['sales_owner_id'])
-                        ->where('role', 'Sales')->first();
-
-                    if (!$salesOwner) {
-                        return $this->fail(
-                            'Selected Sales Owner is not a valid Sales user.',
-                            [],
-                            422
-                        );
-                    }
-
-                    $data['sales_owner'] = $salesOwner->name;
-                } else {
-                    $data['sales_owner'] = null;
-                }
+            // The Sales Owner selected when the customer was created
+            // remains the owner. Editing profile details never transfers it.
+            if (
+                array_key_exists('sales_owner_id', $data)
+                && (string) ($data['sales_owner_id'] ?? '')
+                    !== (string) ($customer->sales_owner_id ?? '')
+            ) {
+                throw ValidationException::withMessages([
+                    'sales_owner_id' =>
+                        'Original Sales Owner cannot be changed after customer creation.',
+                ]);
             }
 
+            // Ignore an unchanged owner sent by the frontend, and protect
+            // the legacy text field from independent modification.
+            unset($data['sales_owner_id'], $data['sales_owner']);
+
             $customer->update($data);
+
+            // Record changed field names only, never their values.
+            // Audit and customer update share the same DB transaction.
+            $auditableFields = [
+                'full_name',
+                'company_name',
+                'username',
+                'phone',
+                'telegram',
+                'email',
+                'address',
+                'province',
+                'customer_group',
+                'registration_date',
+                'status',
+                'notes',
+                'customer_id',
+                'customer_code',
+            ];
+
+            $changedFields = array_values(array_intersect(
+                array_keys($customer->getChanges()),
+                $auditableFields
+            ));
+
+            if ($changedFields !== []) {
+                \App\Models\AuditLog::create([
+                    'user_id' => $request->user()?->id,
+                    'user_name' => $request->user()?->name ?? 'System',
+                    'action' => 'CUSTOMER_PROFILE_UPDATED',
+                    'method' => strtoupper($request->method()),
+                    'route' => $request->path(),
+                    'entity_type' => 'customers',
+                    'entity_id' => (string) $customer->id,
+                    'status' => 'success',
+                    'response_code' => 200,
+                    'metadata' => [
+                        'changed_fields' => $changedFields,
+                    ],
+                ]);
+            }
 
             return $this->ok(
                 $customer->fresh()->load(
