@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerSyncLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -217,7 +218,18 @@ class CustomerController extends CrudController
             $data['sales_owner'] = $salesOwner->name;
         }
 
-        $customer = Customer::create($data);
+        $customer = DB::transaction(function () use ($data) {
+            $customer = Customer::create($data);
+
+            if (strcasecmp(trim((string) $customer->status), "Active") === 0) {
+                CustomerSyncLog::create([
+                    "customer_id" => $customer->customer_id,
+                    "status" => "pending",
+                ]);
+            }
+
+            return $customer;
+        });
 
         return $this->ok(
             $customer->load('salesOwner:id,name,email,role'),
