@@ -16,6 +16,7 @@ export const NAV_SECTIONS = [
     section: "LOGISTICS WORKFLOW",
     items: [
       { key: "china-sync", label: "01 · China API Sync", icon: RefreshCw, path: "/china-api-sync" },
+      { key: "china-customer-sync-log", label: "Customer Sync Log", icon: ClipboardList, path: "/china-customer-sync-log" },
       { key: "china", label: "02 · China Warehouse", icon: Warehouse, path: "/china-warehouse" },
       { key: "packages", label: "03 · Packages", icon: Package, path: "/hfl-package" },
       { key: "containers", label: "04 · Containers", icon: ContainerIcon, path: "/container" },
@@ -75,6 +76,7 @@ export const GLOBAL_SEARCH_ITEMS = [
   { label: "Shipments", path: "/shipments", keywords: "shipment sea land air" },
   { label: "China Warehouse", path: "/china-warehouse", keywords: "china warehouse packages" },
   { label: "China API Sync", path: "/china-api-sync", keywords: "china api synchronization import containers packages" },
+  { label: "China Customer Sync Log", path: "/china-customer-sync-log", keywords: "customer china sync log pending synced failed attempts" },
   { label: "Cambodia Warehouse", path: "/cambodia-warehouse", keywords: "receive scan warehouse cambodia" },
   { label: "Customers", path: "/customer", keywords: "customer customer id history" },
   { label: "Invoices", path: "/accounting/sales-invoice", keywords: "invoice bill outstanding" },

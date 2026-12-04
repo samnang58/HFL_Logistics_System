@@ -42,6 +42,7 @@ import ShipmentManagement from "./pages/ShipmentManagement.jsx";
 import TrackingManagement from "./pages/TrackingManagement.jsx";
 import ChinaWarehouse from "./pages/ChinaWarehouse.jsx";
 import ChinaApiSync from "./pages/ChinaApiSync.jsx";
+import ChinaCustomerSyncLog from "./pages/ChinaCustomerSyncLog.jsx";
 import CambodiaWarehouse from "./pages/CambodiaWarehouse.jsx";
 import BillingManagement from "./pages/BillingManagement.jsx";
 import ContainerManagement from "./pages/ContainerManagement.jsx";
@@ -94,6 +95,7 @@ const BUILT_ROUTES = {
 
   "/china-warehouse": ChinaWarehouse,
   "/china-api-sync": ChinaApiSync,
+  "/china-customer-sync-log": ChinaCustomerSyncLog,
   "/cambodia-warehouse": CambodiaWarehouse,
 
   "/container": ContainerManagement,

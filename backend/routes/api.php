@@ -32,6 +32,7 @@ use App\Http\Controllers\LeadController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ChinaSyncController;
+use App\Http\Controllers\CustomerSyncLogController;
 use App\Http\Controllers\CambodiaWarehouseController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\BillingSettingsController;
@@ -260,6 +261,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/china-sync/status', [ChinaSyncController::class, 'status']);
             Route::get('/china-sync/preview', [ChinaSyncController::class, 'preview']);
             Route::get('/china-sync/logs', [ChinaSyncController::class, 'logs']);
+            Route::get('/china-customer-sync/logs', [CustomerSyncLogController::class, 'index']);
 
             Route::get('/china-sync/mock/status', [MockChinaApiController::class, 'status']);
             Route::get('/china-sync/mock/data', [MockChinaApiController::class, 'data']);
