@@ -149,6 +149,10 @@ export function AppUser(){
       'settings.manage',
       'test-data.manage'
     ]
+  },
+  {
+    title: 'Telegram Bot',
+    keys: ['telegram.admin_access']
   }
 ];
 

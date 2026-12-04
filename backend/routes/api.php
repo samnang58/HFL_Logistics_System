@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Telegram\TelegramWebhookController;
+use App\Http\Controllers\Telegram\TelegramAdminLinkController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerAuthController;
 use App\Http\Controllers\CustomerShipmentController;
@@ -88,6 +89,12 @@ Route::prefix('v1')->group(function () {
     ])->where('n', '[0-9]+');
 
     Route::middleware(['auth:sanctum', 'active-staff'])->group(function () {
+
+        Route::post('/telegram/admin/link-code', [
+            TelegramAdminLinkController::class,
+            'createCode',
+        ])->middleware(['permission:telegram.admin_access', 'throttle:5,1']);
+
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);

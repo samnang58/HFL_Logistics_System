@@ -4,9 +4,14 @@ namespace App\Http\Controllers\Telegram;
 
 use App\Http\Controllers\Controller;
 use App\Models\Package;
+use App\Models\Customer;
+use App\Models\AuditLog;
 use App\Models\Container;
 use App\Models\TrackingEvent;
+use App\Models\TelegramCustomerLink;
+use App\Models\TelegramAdminLink;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Telegram\TelegramAccountLinkService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -16,7 +21,8 @@ class TelegramWebhookController extends Controller
 {
     public function __invoke(
         Request $request,
-        TelegramBotService $telegram
+        TelegramBotService $telegram,
+        TelegramAccountLinkService $accountLink
     ): JsonResponse {
         $secret = config('services.telegram.webhook_secret');
         $providedSecret = $request->header(
@@ -37,6 +43,11 @@ class TelegramWebhookController extends Controller
             'update_id' => ['required', 'integer'],
             'message' => ['sometimes', 'array'],
             'message.chat.id' => ['sometimes', 'integer'],
+            'message.chat.type' => ['sometimes', 'string', 'max:32'],
+            'message.from.id' => ['sometimes', 'integer'],
+            'message.from.username' => [
+                'sometimes', 'nullable', 'string', 'max:255'
+            ],
             'message.text' => [
                 'sometimes', 'nullable', 'string', 'max:4096'
             ],
@@ -52,11 +63,35 @@ class TelegramWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
+        // HFL Telegram account linking and private customer data
+        // are available only in one-to-one private chats.
+        if (($message['chat']['type'] ?? null) !== 'private') {
+            return response()->json(['ok' => true]);
+        }
+
         $chatId = $message['chat']['id'];
+        $telegramUserId = $message['from']['id'] ?? null;
+        $telegramUsername = isset($message['from']['username'])
+            ? (string) $message['from']['username']
+            : null;
+
+        if (!$telegramUserId) {
+            return response()->json(['ok' => true]);
+        }
         $text = trim($message['text']);
         $parts = preg_split('/\s+/', $text, 2);
         $command = strtolower(explode('@', $parts[0] ?? '')[0]);
         $cacheKey = 'telegram:track:' . $chatId;
+
+        $customerLink = TelegramCustomerLink::query()
+            ->where('chat_id', $chatId)
+            ->where('telegram_user_id', $telegramUserId)
+            ->first();
+
+        $adminLink = TelegramAdminLink::query()
+            ->where('chat_id', $chatId)
+            ->where('telegram_user_id', $telegramUserId)
+            ->first();
 
         $trackButton = '🔎 តាមដានទំនិញ';
         $packagesButton = '📦 កញ្ចប់ទំនិញរបស់ខ្ញុំ';
@@ -83,11 +118,158 @@ class TelegramWebhookController extends Controller
             if ($command === '/start') {
                 Cache::forget($cacheKey);
 
-                $reply =
-                    "សូមស្វាគមន៍មកកាន់ HFL Smart Logistics! 📦\n\n"
-                    . "សូមជ្រើសរើសមុខងារខាងក្រោម ដើម្បីប្រើប្រាស់សេវាកម្ម HFL។";
+                if ($customerLink) {
+                    Cache::forget('telegram:link_customer:' . $chatId);
 
-                $telegram->sendMessage($chatId, $reply, $keyboard);
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមស្វាគមន៍ត្រឡប់មកកាន់ HFL Smart Logistics! 📦\n\n"
+                        . "គណនី Customer ID: {$customerLink->customer_id} បានភ្ជាប់រួចហើយ។\n"
+                        . "អ្នកអាចពិនិត្យកញ្ចប់ទំនិញ ឬតាមដាន Tracking Number បាន។",
+                        $keyboard
+                    );
+                } else {
+                    Cache::put(
+                        'telegram:link_customer:' . $chatId,
+                        true,
+                        now()->addMinutes(10)
+                    );
+
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមស្វាគមន៍មកកាន់ HFL Smart Logistics! 📦\n\n"
+                        . "ដើម្បីភ្ជាប់គណនី សូមបញ្ចូល HFL Customer ID របស់អ្នក។\n"
+                        . "ឧទាហរណ៍៖ HFL4002\n\n"
+                        . "សូមប្រើតែ Customer ID របស់អ្នកផ្ទាល់។ សំណើនេះមានសុពលភាព ១០ នាទី។"
+                    );
+                }
+            } elseif ($command === '/admin_link') {
+                $code = trim($parts[1] ?? '');
+
+                if ($code === '') {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមបញ្ចូល Linking Code ដែលបង្កើតពី HFL System។\n"
+                        . "ឧទាហរណ៍៖ /admin_link ABC123456789"
+                    );
+                } else {
+                    $result = $accountLink->linkAdmin(
+                        $chatId,
+                        $telegramUserId,
+                        $telegramUsername,
+                        $code
+                    );
+
+                    $telegram->sendMessage($chatId, $result['message']);
+                }
+            } elseif ($command === '/admin_customer') {
+                $adminUser = $adminLink?->user;
+                $permissions = $adminUser?->permissions;
+
+                if (
+                    !$adminUser ||
+                    !$adminUser->is_active ||
+                    !is_array($permissions) ||
+                    !in_array('telegram.admin_access', $permissions, true)
+                ) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។"
+                    );
+                } else {
+                    $targetCustomerId = strtoupper(trim($parts[1] ?? ''));
+
+                    if (
+                        $targetCustomerId === '' ||
+                        !preg_match('/^[A-Z0-9_-]{3,40}$/', $targetCustomerId)
+                    ) {
+                        $telegram->sendMessage(
+                            $chatId,
+                            "សូមប្រើទម្រង់៖ /admin_customer HFL4002"
+                        );
+                    } else {
+                        $customer = Customer::where(
+                            'customer_id',
+                            $targetCustomerId
+                        )->first();
+
+                        AuditLog::create([
+                            'user_id' => $adminUser->id,
+                            'user_name' => $adminUser->name,
+                            'action' => 'TELEGRAM_ADMIN_VIEW_CUSTOMER',
+                            'method' => 'TELEGRAM',
+                            'route' => 'telegram/webhook',
+                            'entity_type' => 'customers',
+                            'entity_id' => $targetCustomerId,
+                            'status' => 'success',
+                            'metadata' => [
+                                'telegram_chat_id' => (string) $chatId,
+                                'telegram_username' => $message['from']['username'] ?? null,
+                            ],
+                        ]);
+
+                        if (!$customer) {
+                            $telegram->sendMessage(
+                                $chatId,
+                                "❌ រកមិនឃើញ Customer ID: {$targetCustomerId}"
+                            );
+                        } else {
+                            $packages = Package::where(
+                                'customer_id',
+                                $customer->customer_id
+                            )
+                                ->orderByDesc('created_at')
+                                ->limit(20)
+                                ->get([
+                                    'package_id',
+                                    'code',
+                                    'tracking_number',
+                                    'hfl_package_code',
+                                    'product_name',
+                                    'status',
+                                    'china_container_number',
+                                    'eta',
+                                ]);
+
+                            $reply = "🔐 HFL ADMIN MODE\n"
+                                . "👤 Customer ID: {$customer->customer_id}\n"
+                                . "ឈ្មោះ៖ {$customer->full_name}\n"
+                                . "ស្ថានភាព៖ {$customer->status}\n"
+                                . "កញ្ចប់ដែលបង្ហាញ៖ {$packages->count()}\n\n";
+
+                            foreach ($packages as $index => $package) {
+                                $code = $package->tracking_number
+                                    ?: $package->hfl_package_code
+                                    ?: $package->code
+                                    ?: $package->package_id;
+
+                                $reply .= ($index + 1) . ". {$code}\n"
+                                    . "   ផលិតផល៖ " . ($package->product_name ?: 'N/A') . "\n"
+                                    . "   ស្ថានភាព៖ " . ($package->status ?: 'N/A') . "\n";
+
+                                if ($package->china_container_number) {
+                                    $reply .= "   Container៖ {$package->china_container_number}\n";
+                                }
+
+                                if ($package->eta) {
+                                    $reply .= "   ETA៖ {$package->eta}\n";
+                                }
+
+                                $reply .= "\n";
+                            }
+
+                            if ($packages->isEmpty()) {
+                                $reply .= "មិនទាន់មានកញ្ចប់ទំនិញទេ។";
+                            } elseif ($packages->count() === 20) {
+                                $reply .= "បង្ហាញត្រឹម ២០ កញ្ចប់ចុងក្រោយ។";
+                            }
+
+                            foreach (mb_str_split($reply, 3500, 'UTF-8') as $chunk) {
+                                $telegram->sendMessage($chatId, $chunk);
+                            }
+                        }
+                    }
+                }
             } elseif ($command === '/help' || str_contains($text, 'ជំនួយ')) {
                 $telegram->sendMessage(
                     $chatId,
@@ -101,6 +283,14 @@ class TelegramWebhookController extends Controller
                     $keyboard
                 );
             } elseif ($command === '/track' || str_contains($text, 'តាមដានទំនិញ')) {
+                if (!$customerLink) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមវាយ /start ហើយភ្ជាប់ HFL Customer ID ជាមុនសិន។"
+                    );
+                    return response()->json(['ok' => true]);
+                }
+
                 $trackingNumber = trim($parts[1] ?? '');
 
                 if ($trackingNumber === '') {
@@ -121,24 +311,24 @@ class TelegramWebhookController extends Controller
                     $this->sendTrackingResult(
                         $chatId,
                         $trackingNumber,
+                        $customerLink->customer_id,
                         $telegram
                     );
                 }
             } elseif ($command === '/my_packages' || str_contains($text, 'កញ្ចប់ទំនិញរបស់ខ្ញុំ')) {
-                Cache::put(
-                    $cacheKey,
-                    true,
-                    now()->addMinutes(10)
-                );
+                if (!$customerLink) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមវាយ /start ហើយភ្ជាប់ HFL Customer ID ជាមុនសិន។"
+                    );
+                    return response()->json(['ok' => true]);
+                }
 
-                $telegram->sendMessage(
+                Cache::forget($cacheKey);
+                $this->sendCustomerPackages(
                     $chatId,
-                    "📦 ស្វែងរកកញ្ចប់ទំនិញរបស់អ្នក\n\n"
-                    . "សូមផ្ញើ Tracking Number ឬ HFL Package Code។\n"
-                    . "ឧទាហរណ៍៖ YC1000202930\n\n"
-                    . "ចំណាំ៖ បច្ចុប្បន្ន អ្នកអាចស្វែងរកតាមលេខកូដបាន។ "
-                    . "ការបង្ហាញកញ្ចប់ទាំងអស់តាមគណនីអតិថិជនមិនទាន់មានទេ។",
-                    $keyboard
+                    $customerLink->customer_id,
+                    $telegram
                 );
             } elseif ($command === '/contact' || str_contains($text, 'ទំនាក់ទំនង HFL')) {
                 $telegram->sendMessage(
@@ -158,12 +348,38 @@ class TelegramWebhookController extends Controller
                     . "ក្នុងការជួយដោះស្រាយបញ្ហារបស់អ្នក។",
                     $keyboard
                 );
+            } elseif (
+                !str_starts_with($text, '/') &&
+                Cache::has('telegram:link_customer:' . $chatId)
+            ) {
+                $result = $accountLink->linkCustomer(
+                    $chatId,
+                    $telegramUserId,
+                    $telegramUsername,
+                    $text
+                );
+
+                if ($result['ok']) {
+                    Cache::forget('telegram:link_customer:' . $chatId);
+                    Cache::forget($cacheKey);
+                }
+
+                $telegram->sendMessage($chatId, $result['message'], $keyboard);
             } elseif (!str_starts_with($text, '/')) {
+                if (!$customerLink) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមវាយ /start ហើយភ្ជាប់ HFL Customer ID ជាមុនសិន។"
+                    );
+                    return response()->json(['ok' => true]);
+                }
+
                 Cache::forget($cacheKey);
 
                 $this->sendTrackingResult(
                     $chatId,
                     $text,
+                    $customerLink->customer_id,
                     $telegram
                 );
             } else {
@@ -196,9 +412,70 @@ class TelegramWebhookController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    private function sendCustomerPackages(
+        int|string $chatId,
+        string $customerId,
+        TelegramBotService $telegram
+    ): void {
+        $packages = Package::query()
+            ->where('customer_id', $customerId)
+            ->orderByDesc('created_at')
+            ->limit(30)
+            ->get([
+                'package_id',
+                'code',
+                'tracking_number',
+                'hfl_package_code',
+                'product_name',
+                'status',
+                'china_container_number',
+                'eta',
+            ]);
+
+        if ($packages->isEmpty()) {
+            $telegram->sendMessage(
+                $chatId,
+                "📦 មិនទាន់មានកញ្ចប់ទំនិញសម្រាប់ Customer ID: {$customerId} ទេ។"
+            );
+            return;
+        }
+
+        $reply = "📦 កញ្ចប់ទំនិញរបស់អ្នក\n"
+            . "👤 Customer ID: {$customerId}\n"
+            . "សរុបបង្ហាញ៖ {$packages->count()} កញ្ចប់"
+            . ($packages->count() === 30 ? " (បង្ហាញ ៣០ កញ្ចប់ចុងក្រោយ)" : "")
+            . "\n\n";
+
+        foreach ($packages as $index => $package) {
+            $code = $package->tracking_number
+                ?: $package->hfl_package_code
+                ?: $package->code
+                ?: $package->package_id;
+
+            $reply .= ($index + 1) . ". 📦 {$code}\n"
+                . "   ផលិតផល៖ " . ($package->product_name ?: 'មិនមានព័ត៌មាន') . "\n"
+                . "   ស្ថានភាព៖ " . ($package->status ?: 'មិនទាន់មានស្ថានភាព') . "\n";
+
+            if ($package->china_container_number) {
+                $reply .= "   Container៖ {$package->china_container_number}\n";
+            }
+
+            if ($package->eta) {
+                $reply .= "   ETA៖ {$package->eta}\n";
+            }
+
+            $reply .= "\n";
+        }
+
+        foreach (mb_str_split($reply, 3500, 'UTF-8') as $chunk) {
+            $telegram->sendMessage($chatId, $chunk);
+        }
+    }
+
     private function sendTrackingResult(
         int|string $chatId,
         string $trackingNumber,
+        string $customerId,
         TelegramBotService $telegram
     ): void {
         $trackingNumber = trim($trackingNumber);
@@ -224,6 +501,7 @@ class TelegramWebhookController extends Controller
                     ->orWhere('package_id', $trackingNumber)
                     ->orWhere('code', $trackingNumber);
             })
+            ->where('customer_id', $customerId)
             ->first();
 
         if (!$package) {
@@ -334,6 +612,7 @@ class TelegramWebhookController extends Controller
 
         $reply =
             "📦 HFL LOGISTICS — TRACKING\n\n"
+            . "👤 Customer ID: {$package->customer_id}\n"
             . "🔢 Tracking Number: "
             . ($package->tracking_number ?: $package->package_id)
             . "\n"

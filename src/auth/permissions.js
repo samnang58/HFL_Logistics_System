@@ -33,6 +33,7 @@ export const PAGE_PERMISSIONS = {
   "/china-warehouse": "china_warehouse.view",
   "/china-api-sync": "china_sync.view",
   "/china-customer-sync-log": "china_sync.view",
+  "/telegram-admin": "telegram.admin_access",
   "/cambodia-warehouse": "cambodia_warehouse.view",
 
   "/container": "containers.view",

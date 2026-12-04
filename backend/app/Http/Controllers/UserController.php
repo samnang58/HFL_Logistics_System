@@ -85,6 +85,7 @@ class UserController extends ApiController
         'payment.view',
         'payment.create',
         'billing.settings',
+        'telegram.admin_access',
     ];
 
     private function isSuperAdmin(User $user): bool

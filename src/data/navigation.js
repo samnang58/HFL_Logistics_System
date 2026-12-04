@@ -2,7 +2,7 @@ import {
   LayoutDashboard, Package, Search, Container as ContainerIcon, Truck,
   Warehouse, UserRound, Receipt, CreditCard, FileText, WalletCards,
   BarChart3, Tags, UsersRound, ShieldCheck, Settings, RefreshCw,
-  ScanLine, CircleDollarSign, ArrowDownToLine, ClipboardList, Database,
+  ScanLine, CircleDollarSign, ArrowDownToLine, ClipboardList, Database, Bot,
 } from "lucide-react";
 
 export const NAV_SECTIONS = [
@@ -55,6 +55,7 @@ export const NAV_SECTIONS = [
       { key: "users", label: "Users", icon: UsersRound, path: "/app-user" },
       { key: "roles", label: "Roles & Permissions", icon: ShieldCheck, path: "/app-user" },
       { key: "settings", label: "Settings", icon: Settings, path: "/hfl-settings" },
+      { key: "telegram-admin", label: "Telegram Admin Access", icon: Bot, path: "/telegram-admin" },
       { key: "test-data", label: "Test Data Management", icon: Database, path: "/test-data" },
     ],
   },
@@ -77,6 +78,7 @@ export const GLOBAL_SEARCH_ITEMS = [
   { label: "China Warehouse", path: "/china-warehouse", keywords: "china warehouse packages" },
   { label: "China API Sync", path: "/china-api-sync", keywords: "china api synchronization import containers packages" },
   { label: "China Customer Sync Log", path: "/china-customer-sync-log", keywords: "customer china sync log pending synced failed attempts" },
+  { label: "Telegram Admin Access", path: "/telegram-admin", keywords: "telegram bot admin link code access" },
   { label: "Cambodia Warehouse", path: "/cambodia-warehouse", keywords: "receive scan warehouse cambodia" },
   { label: "Customers", path: "/customer", keywords: "customer customer id history" },
   { label: "Invoices", path: "/accounting/sales-invoice", keywords: "invoice bill outstanding" },
