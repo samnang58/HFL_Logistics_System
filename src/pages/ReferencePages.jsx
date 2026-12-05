@@ -235,11 +235,18 @@ const permissions = permissionGroups.flatMap(group => group.keys);
         }
         try {
           await userApi.uploadAvatar(savedId, photoFile);
-        } catch (_photoError) {
+        } catch (photoError) {
+          const detail = photoError?.payload?.message || photoError?.message || 'Unknown upload error';
+          const status = photoError?.status || 'Network error';
+          console.error('Staff avatar upload failed:', {
+            status,
+            message: detail,
+            errors: photoError?.errors || {},
+          });
           setForm(f => ({...f, id: savedId, password: ''}));
           setModal('edit');
           await load();
-          setError('Staff details saved, but photo upload failed. Please choose the photo and retry.');
+          setError(`Staff details saved, but photo upload failed (${status}): ${detail}`);
           return;
         }
       }
@@ -412,6 +419,7 @@ const enableStaff=async(u)=>{
           <button onClick={()=>setModal(null)} aria-label="Close staff form"><XCircle/></button>
         </div>
 
+        {error && <div role="alert" className="mx-5 mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 break-words">{error}</div>}
         <div className="p-5 grid md:grid-cols-2 gap-4">
           <div className="md:col-span-2 rounded-xl border border-slate-200 p-3 flex items-center gap-4">
             {modal === 'edit' ? (
@@ -422,6 +430,7 @@ const enableStaff=async(u)=>{
               <input type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-xs text-slate-600"
                 onChange={e => {
                   const file = e.target.files?.[0] || null;
+                  setError(`File input event fired. Files: ${e.target.files?.length || 0}${file ? `; Name: ${file.name}; Type: ${file.type}` : ''}`);
                   if (file && (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024)) {
                     setError('Photo must be JPG, PNG or WebP, at most 2 MB.');
                     setPhotoFile(null);
@@ -431,7 +440,14 @@ const enableStaff=async(u)=>{
                   setPhotoFile(file);
                   setError('');
                 }} />
-              <span className="block text-xs text-slate-400 mt-1">JPG, PNG, WebP · 2 MB maximum. Saved securely by HFL Server.</span>
+              {photoFile ? (
+                <span className="block text-xs text-green-700 mt-2 break-all">
+                  Selected: {photoFile.name} ({(photoFile.size / 1024).toFixed(1)} KB)
+                </span>
+              ) : (
+                <span className="block text-xs text-slate-400 mt-1">No photo selected. JPG, PNG, WebP · 2 MB maximum.</span>
+              )}
+              <span className="block text-xs text-slate-400 mt-1">Saved securely by HFL Server.</span>
             </label>
           </div>
           <label className="text-sm">Full Name *
