@@ -11,6 +11,7 @@ use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\AuditMutations;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureCustomerAccount;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
             'super-admin' => EnsureSuperAdmin::class,
             'active-staff' => EnsureActiveUser::class,
+            'customer-account' => EnsureCustomerAccount::class,
         ]);
 
         $middleware->redirectGuestsTo(function ($request) {

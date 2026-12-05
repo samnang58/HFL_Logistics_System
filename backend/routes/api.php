@@ -52,10 +52,10 @@ Route::prefix('v1')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/customer/login', [CustomerAuthController::class, 'login']);
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('/customer/login', [CustomerAuthController::class, 'login'])->middleware('throttle:5,1');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'customer-account'])->group(function () {
         Route::get('/customer/me', [CustomerAuthController::class, 'me']);
         Route::post('/customer/profile/avatar', [CustomerAuthController::class, 'uploadAvatar']);
         Route::post('/customer/logout', [CustomerAuthController::class, 'logout']);

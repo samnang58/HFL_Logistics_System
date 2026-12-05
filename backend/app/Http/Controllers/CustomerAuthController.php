@@ -27,6 +27,10 @@ class CustomerAuthController extends ApiController
             return $this->fail('Invalid credentials', [], 401);
         }
 
+        if (strcasecmp(trim((string) $customer->status), 'Active') !== 0) {
+            return $this->fail('Invalid credentials', [], 401);
+        }
+
         $token = $customer->createToken('hfl-customer')->plainTextToken;
 
         return $this->ok([
