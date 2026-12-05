@@ -137,10 +137,16 @@ class TelegramWebhookController extends Controller
 
                     $telegram->sendMessage(
                         $chatId,
-                        "សូមស្វាគមន៍មកកាន់ HFL Smart Logistics! 📦\n\n"
+                        "សូមស្វាគមន៍មកកាន់ HFL Logistics! 📦\n"
+                        . "គឺជាប្រព័ន្ធ Telegram Bot ឆ្លាតវៃនៅកម្ពុជា 🤖\n\n"
                         . "ដើម្បីភ្ជាប់គណនី សូមបញ្ចូល HFL Customer ID របស់អ្នក។\n"
-                        . "ឧទាហរណ៍៖ HFL4002\n\n"
-                        . "សូមប្រើតែ Customer ID របស់អ្នកផ្ទាល់។ សំណើនេះមានសុពលភាព ១០ នាទី។"
+                        . "ឧទាហរណ៍៖ HFL9999\n\n"
+                        . "សូមប្រើតែ Customer ID របស់អ្នកផ្ទាល់។ សំណើនេះមានសុពលភាព ១០ នាទី។\n\n"
+                        . "Welcome to HFL Logistics! 📦\n"
+                        . "A smart Telegram Bot system in Cambodia 🤖\n\n"
+                        . "To link your account, please enter your HFL Customer ID.\n"
+                        . "Example: HFL9999\n\n"
+                        . "Please use only your own Customer ID. This request is valid for 10 minutes."
                     );
                 }
             } elseif ($command === '/admin_link') {
@@ -162,15 +168,43 @@ class TelegramWebhookController extends Controller
 
                     $telegram->sendMessage($chatId, $result['message']);
                 }
-            } elseif ($command === '/admin_customer') {
+            } elseif ($command === '/admin_track') {
                 $adminUser = $adminLink?->user;
-                $permissions = $adminUser?->permissions;
+                $trackingNumber = trim($parts[1] ?? '');
 
                 if (
                     !$adminUser ||
                     !$adminUser->is_active ||
-                    !is_array($permissions) ||
-                    !in_array('telegram.admin_access', $permissions, true)
+                    !$adminUser->hasPermission('telegram.admin_access')
+                ) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។"
+                    );
+                } elseif (
+                    $trackingNumber === '' ||
+                    strlen($trackingNumber) > 150
+                ) {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "សូមប្រើទម្រង់៖ /admin_track TRACKING_NUMBER"
+                    );
+                } else {
+                    $this->sendTrackingResult(
+                        $chatId,
+                        $trackingNumber,
+                        null,
+                        $telegram,
+                        $adminUser
+                    );
+                }
+            } elseif ($command === '/admin_customer') {
+                $adminUser = $adminLink?->user;
+
+                if (
+                    !$adminUser ||
+                    !$adminUser->is_active ||
+                    !$adminUser->hasPermission('telegram.admin_access')
                 ) {
                     $telegram->sendMessage(
                         $chatId,
@@ -366,22 +400,43 @@ class TelegramWebhookController extends Controller
 
                 $telegram->sendMessage($chatId, $result['message'], $keyboard);
             } elseif (!str_starts_with($text, '/')) {
-                if (!$customerLink) {
+                Cache::forget($cacheKey);
+
+                if ($adminLink) {
+                    $adminUser = $adminLink->user;
+
+                    if (
+                        !$adminUser ||
+                        !$adminUser->is_active ||
+                        !$adminUser->hasPermission('telegram.admin_access')
+                    ) {
+                        $telegram->sendMessage(
+                            $chatId,
+                            "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។"
+                        );
+                    } else {
+                        $this->sendTrackingResult(
+                            $chatId,
+                            $text,
+                            null,
+                            $telegram,
+                            $adminUser
+                        );
+                    }
+                } elseif ($customerLink) {
+                    $this->sendTrackingResult(
+                        $chatId,
+                        $text,
+                        $customerLink->customer_id,
+                        $telegram
+                    );
+                } else {
                     $telegram->sendMessage(
                         $chatId,
                         "សូមវាយ /start ហើយភ្ជាប់ HFL Customer ID ជាមុនសិន។"
                     );
                     return response()->json(['ok' => true]);
                 }
-
-                Cache::forget($cacheKey);
-
-                $this->sendTrackingResult(
-                    $chatId,
-                    $text,
-                    $customerLink->customer_id,
-                    $telegram
-                );
             } else {
                 $telegram->sendMessage(
                     $chatId,
@@ -475,8 +530,9 @@ class TelegramWebhookController extends Controller
     private function sendTrackingResult(
         int|string $chatId,
         string $trackingNumber,
-        string $customerId,
-        TelegramBotService $telegram
+        ?string $customerId,
+        TelegramBotService $telegram,
+        ?\App\Models\User $adminUser = null
     ): void {
         $trackingNumber = trim($trackingNumber);
 
@@ -489,7 +545,7 @@ class TelegramWebhookController extends Controller
             return;
         }
 
-        $package = Package::with([
+        $packageQuery = Package::with([
             'containers.shipment',
             'containers.trackingEvents',
         ])
@@ -500,11 +556,33 @@ class TelegramWebhookController extends Controller
                     ->orWhere('china_container_number', $trackingNumber)
                     ->orWhere('package_id', $trackingNumber)
                     ->orWhere('code', $trackingNumber);
-            })
-            ->where('customer_id', $customerId)
-            ->first();
+            });
+
+        if ($customerId !== null) {
+            $packageQuery->where('customer_id', $customerId);
+        }
+
+        $package = $packageQuery->first();
 
         if (!$package) {
+            if ($adminUser) {
+                AuditLog::create([
+                    'user_id' => $adminUser->id,
+                    'user_name' => $adminUser->name,
+                    'action' => 'TELEGRAM_ADMIN_VIEW_TRACKING',
+                    'method' => 'TELEGRAM',
+                    'route' => 'telegram/webhook',
+                    'entity_type' => 'packages',
+                    'entity_id' => $trackingNumber,
+                    'status' => 'not_found',
+                    'metadata' => [
+                        'tracking_number' => $trackingNumber,
+                        'target_customer_id' => null,
+                        'telegram_chat_id' => (string) $chatId,
+                        'telegram_username' => $adminUser->telegram_username ?? null,
+                    ],
+                ]);
+            }
             $telegram->sendMessage(
                 $chatId,
                 "❌ រកមិនឃើញកញ្ចប់នេះទេ។\n\n"
@@ -512,6 +590,25 @@ class TelegramWebhookController extends Controller
                 . "សូមពិនិត្យ Tracking Number ហើយសាកល្បងម្តងទៀត។"
             );
             return;
+        }
+
+        if ($adminUser) {
+            AuditLog::create([
+                'user_id' => $adminUser->id,
+                'user_name' => $adminUser->name,
+                'action' => 'TELEGRAM_ADMIN_VIEW_TRACKING',
+                'method' => 'TELEGRAM',
+                'route' => 'telegram/webhook',
+                'entity_type' => 'packages',
+                'entity_id' => (string) $package->package_id,
+                'status' => 'success',
+                'metadata' => [
+                    'tracking_number' => $trackingNumber,
+                    'target_customer_id' => $package->customer_id,
+                    'package_id' => $package->package_id,
+                    'telegram_chat_id' => (string) $chatId,
+                ],
+            ]);
         }
 
         // Match the existing Tracking API's active-container selection.

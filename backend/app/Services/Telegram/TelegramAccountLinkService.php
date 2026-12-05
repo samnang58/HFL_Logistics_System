@@ -121,13 +121,10 @@ class TelegramAccountLinkService
                 ->lockForUpdate()
                 ->first();
 
-            $permissions = $user?->permissions;
-
             if (
                 !$user ||
                 !$user->is_active ||
-                !is_array($permissions) ||
-                !in_array('telegram.admin_access', $permissions, true)
+                !$user->hasPermission('telegram.admin_access')
             ) {
                 $linkCode->update(['consumed_at' => now()]);
 

@@ -20,12 +20,7 @@ class TelegramAdminLinkController extends ApiController
             return $this->fail('គណនីមិនសកម្មទេ។', [], 403);
         }
 
-        $permissions = $user->permissions;
-
-        if (
-            !is_array($permissions) ||
-            !in_array('telegram.admin_access', $permissions, true)
-        ) {
+        if (!$user->hasPermission('telegram.admin_access')) {
             return $this->fail(
                 'អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។',
                 [],
