@@ -2,18 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Restrict tokens carrying the dedicated China customer-read ability
- * to the approved customer-code export endpoint.
- *
- * Intended for GLOBAL registration after security tests.
- * No existing API route should be changed to add this individually.
- */
 final class RestrictChinaCustomerToken
 {
     public function handle(
@@ -25,34 +19,60 @@ final class RestrictChinaCustomerToken
         if (is_string($bearer) && $bearer !== '') {
             $token = PersonalAccessToken::findToken($bearer);
 
-            if (
-                $token instanceof PersonalAccessToken &&
-                in_array(
-                    'china:customers:read',
-                    $token->abilities ?? [],
-                    true
-                )
-            ) {
-                // Global middleware runs before route resolution.
-                // Match the exact permitted HTTP method and path.
-                $allowed = (
-                    $request->isMethod('GET') &&
-                    $request->path() ===
-                        'api/partner/china/customer-codes'
-                );
+            if ($token instanceof PersonalAccessToken) {
+                $owner = $token->tokenable;
+                $abilities = $token->abilities ?? [];
+                $path = $request->path();
 
-                if (!$allowed) {
-                    return response()->json(
-                        ['message' => 'Forbidden'],
-                        403
-                    )->header(
-                        'Cache-Control',
-                        'private, no-store'
-                    );
+                $exportPath = 'api/partner/china/customer-codes';
+                $validatePath = 'api/partner/china/customers/validate';
+
+                if (
+                    in_array($path, [$exportPath, $validatePath], true) &&
+                    !($owner instanceof User)
+                ) {
+                    return $this->forbidden();
+                }
+
+                $partner = $owner instanceof User &&
+                    $owner->role === 'china_customer_api';
+
+                $scoped =
+                    in_array('china:customers:read', $abilities, true) ||
+                    in_array('china:customers:validate', $abilities, true);
+
+                if ($partner || $scoped) {
+                    if (!$partner || !$owner->is_active) {
+                        return $this->forbidden();
+                    }
+
+                    $allowed =
+                        (
+                            $abilities === ['china:customers:read'] &&
+                            $request->isMethod('GET') &&
+                            $path === $exportPath
+                        ) ||
+                        (
+                            $abilities === ['china:customers:validate'] &&
+                            $request->isMethod('POST') &&
+                            $path === $validatePath
+                        );
+
+                    if (!$allowed) {
+                        return $this->forbidden();
+                    }
                 }
             }
         }
 
         return $next($request);
+    }
+
+    private function forbidden(): Response
+    {
+        return response()->json(
+            ['message' => 'Forbidden'],
+            403
+        )->header('Cache-Control', 'private, no-store');
     }
 }

@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageContext.jsx";
 import React from "react";
 
 // Maps common ERP status words to a color scheme. Falls back to slate.
@@ -32,11 +33,12 @@ const STATUS_STYLES = {
 };
 
 export default function StatusPill({ status }) {
+  const { t } = useLanguage();
   const key = (status || "").toLowerCase();
   const style = STATUS_STYLES[key] || "bg-slate-100 text-slate-600";
   return (
     <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${style}`}>
-      {status}
+      {typeof status === 'string' ? t(status) : status}
     </span>
   );
 }

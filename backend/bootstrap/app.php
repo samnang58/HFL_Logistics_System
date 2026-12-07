@@ -1,3 +1,4 @@
+
 <?php
 
 date_default_timezone_set('Asia/Phnom_Penh');
@@ -10,8 +11,12 @@ use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\AuditMutations;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\EnsureCustomerAccount;
 
 return Application::configure(basePath: dirname(__DIR__))
+    ->withProviders([
+        \App\Providers\AppServiceProvider::class,
+    ])
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
@@ -19,7 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up'
     )
     ->withMiddleware(function (Middleware $middleware) {
-    $middleware->prepend(\App\Http\Middleware\RestrictChinaCustomerToken::class);
+        $middleware->prepend(\App\Http\Middleware\RestrictChinaCustomerToken::class);
 
         $middleware->append(AuditMutations::class);
 
@@ -27,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => EnsurePermission::class,
             'super-admin' => EnsureSuperAdmin::class,
             'active-staff' => EnsureActiveUser::class,
+            'customer-account' => EnsureCustomerAccount::class,
         ]);
 
         $middleware->redirectGuestsTo(function ($request) {

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { ChevronDown, ArrowRight } from "lucide-react";
 import { NAV_SECTIONS } from "../data/navigation.js";
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { hasPermission } from "../auth/permissions.js";
 
@@ -45,6 +46,7 @@ function canSeeNavigationItem(user, item) {
 
 export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const location = useLocation();
+  const { t } = useLanguage();
   const { user } = useAuth();
   const canSeeItem = (item) => canSeeNavigationItem(user, item);
   const [openKey, setOpenKey] = useState(null);
@@ -90,17 +92,17 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
 
           <img
             src={`${import.meta.env.BASE_URL}img/profile.jpg`}
-            alt="System Admin"
+            alt={t("System Admin")}
             className="w-9 h-9 rounded-lg object-cover shrink-0"
           />
 
           <div className="min-w-0 leading-tight">
             <p className="text-[13px] font-medium text-slate-800 truncate">
-              System Admin
+              {t("System Admin")}
             </p>
 
             <p className="text-[11px] text-slate-400 truncate">
-              Fast · Safe · Worldwide
+              {t("Fast · Safe · Worldwide")}
             </p>
           </div>
 
@@ -118,7 +120,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
 
               {section.section && (
                 <p className="px-3 pt-2 pb-1 text-[10px] font-semibold tracking-wider text-slate-400">
-                  {section.section}
+                  {t(section.section)}
                 </p>
               )}
 
@@ -174,7 +176,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
                             strokeWidth={2}
                           />
 
-                          {item.label}
+                          {t(item.label)}
 
                         </span>
 
@@ -211,7 +213,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
                           strokeWidth={2}
                         />
 
-                        {item.label}
+                        {t(item.label)}
 
                       </NavLink>
 
@@ -240,7 +242,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
                                 }`
                               }
                             >
-                              {child.label}
+                              {t(child.label)}
                             </NavLink>
 
                           )
@@ -268,9 +270,9 @@ export default function Sidebar({ mobileOpen, setMobileOpen }) {
             <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_30%_20%,rgba(59,130,246,0.6),transparent_60%)]" />
 
             <p className="relative text-white text-[13px] font-semibold leading-tight">
-              Global Logistics
+              {t("Global Logistics")}
               <br />
-              Better Together
+              {t("Better Together")}
             </p>
 
             <button

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerSyncLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -217,7 +218,18 @@ class CustomerController extends CrudController
             $data['sales_owner'] = $salesOwner->name;
         }
 
-        $customer = Customer::create($data);
+        $customer = DB::transaction(function () use ($data) {
+            $customer = Customer::create($data);
+
+            if (strcasecmp(trim((string) $customer->status), "Active") === 0) {
+                CustomerSyncLog::create([
+                    "customer_id" => $customer->customer_id,
+                    "status" => "pending",
+                ]);
+            }
+
+            return $customer;
+        });
 
         return $this->ok(
             $customer->load('salesOwner:id,name,email,role'),
@@ -330,26 +342,86 @@ SQL
                 unset($data['password']);
             }
 
-            if (array_key_exists('sales_owner_id', $data)) {
-                if (!empty($data['sales_owner_id'])) {
-                    $salesOwner = User::where('id', $data['sales_owner_id'])
-                        ->where('role', 'Sales')->first();
-
-                    if (!$salesOwner) {
-                        return $this->fail(
-                            'Selected Sales Owner is not a valid Sales user.',
-                            [],
-                            422
-                        );
-                    }
-
-                    $data['sales_owner'] = $salesOwner->name;
-                } else {
-                    $data['sales_owner'] = null;
-                }
+            // The Sales Owner selected when the customer was created
+            // remains the owner. Editing profile details never transfers it.
+            if (
+                array_key_exists('sales_owner_id', $data)
+                && (string) ($data['sales_owner_id'] ?? '')
+                    !== (string) ($customer->sales_owner_id ?? '')
+            ) {
+                throw ValidationException::withMessages([
+                    'sales_owner_id' =>
+                        'Original Sales Owner cannot be changed after customer creation.',
+                ]);
             }
 
+            // Ignore an unchanged owner sent by the frontend, and protect
+            // the legacy text field from independent modification.
+            unset($data['sales_owner_id'], $data['sales_owner']);
+
             $customer->update($data);
+
+            // Record customer changes for future YangCheng sync.
+            // No external HTTP request is made here.
+            if (
+                $customer->wasChanged(['full_name', 'status', 'customer_id', 'customer_code']) &&
+                is_string($customer->customer_id) &&
+                $customer->customer_id === $customer->customer_code &&
+                preg_match('/^[A-Z0-9]{3,20}$/D', $customer->customer_id) === 1 &&
+                !str_starts_with($customer->customer_id, 'HFLTEST')
+            ) {
+                CustomerSyncLog::updateOrCreate(
+                    ['customer_id' => $customer->customer_id],
+                    [
+                        'status' => 'pending',
+                        'attempts' => 0,
+                        'last_error' => null,
+                        'last_attempt_at' => null,
+                        'synced_at' => null,
+                    ]
+                );
+            }
+
+            // Record changed field names only, never their values.
+            // Audit and customer update share the same DB transaction.
+            $auditableFields = [
+                'full_name',
+                'company_name',
+                'username',
+                'phone',
+                'telegram',
+                'email',
+                'address',
+                'province',
+                'customer_group',
+                'registration_date',
+                'status',
+                'notes',
+                'customer_id',
+                'customer_code',
+            ];
+
+            $changedFields = array_values(array_intersect(
+                array_keys($customer->getChanges()),
+                $auditableFields
+            ));
+
+            if ($changedFields !== []) {
+                \App\Models\AuditLog::create([
+                    'user_id' => $request->user()?->id,
+                    'user_name' => $request->user()?->name ?? 'System',
+                    'action' => 'CUSTOMER_PROFILE_UPDATED',
+                    'method' => strtoupper($request->method()),
+                    'route' => $request->path(),
+                    'entity_type' => 'customers',
+                    'entity_id' => (string) $customer->id,
+                    'status' => 'success',
+                    'response_code' => 200,
+                    'metadata' => [
+                        'changed_fields' => $changedFields,
+                    ],
+                ]);
+            }
 
             return $this->ok(
                 $customer->fresh()->load(
@@ -358,6 +430,55 @@ SQL
                 ),
                 'Customer updated successfully'
             );
+        });
+    }
+
+
+    public function destroy($id)
+    {
+        return DB::transaction(function () use ($id) {
+            $customer = Customer::query()
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $identifiers = array_values(array_unique(array_filter([
+                (string) ($customer->customer_id ?? ''),
+                (string) ($customer->customer_code ?? ''),
+                (string) ($customer->username ?? ''),
+            ], static fn ($value) => $value !== '')));
+
+            $tables = [
+                'customer_sync_logs',
+                'deliveries',
+                'incomes',
+                'invoices',
+                'legacy_packages',
+                'notifications',
+                'packages',
+                'payments',
+                'quotations',
+                'telegram_customer_links',
+                'telegram_notification_logs',
+            ];
+
+            foreach ($tables as $table) {
+                if (
+                    $identifiers &&
+                    DB::table($table)
+                        ->whereIn('customer_id', $identifiers)
+                        ->exists()
+                ) {
+                    return $this->fail(
+                        'This customer has related records. Set the customer status to Inactive instead.',
+                        [],
+                        409
+                    );
+                }
+            }
+
+            $customer->delete();
+
+            return $this->ok(null, 'Customer deleted successfully');
         });
     }
 

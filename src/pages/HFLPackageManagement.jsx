@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import LegacyPackageBrowser from "../components/LegacyPackageBrowser.jsx";
@@ -142,9 +143,10 @@ function nextAction(p) {
 }
 
 function Field({ label, children }) {
+  const { t } = useLanguage();
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-slate-600">{t(label)}</span>
       {children}
     </label>
   );
@@ -160,6 +162,7 @@ function Input(props) {
 }
 
 function PhotoManager({ pkg, onChanged }) {
+  const { t } = useLanguage();
   const [china, setChina] = useState(pkg.chinaImages || []);
   const [custom, setCustom] = useState(pkg.customImages || []);
   const [busy, setBusy] = useState(false);
@@ -194,7 +197,7 @@ function PhotoManager({ pkg, onChanged }) {
   };
 
   const remove = async (url) => {
-    if (!window.confirm("Remove this photo?")) return;
+    if (!window.confirm(t("Remove this photo?"))) return;
     setBusy(true);
     setMessage("");
     try {
@@ -210,41 +213,41 @@ function PhotoManager({ pkg, onChanged }) {
     <div className="rounded-xl border border-slate-200 p-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="text-sm font-bold text-slate-900">Product Photos</div>
+          <div className="text-sm font-bold text-slate-900">{t("Product Photos")}</div>
           <div className="text-xs text-slate-500">
-            Photos from the China API are read-only. Photos you upload here are kept when China is synced again.
+            {t("Photos from the China API are read-only. Photos you upload here are kept when China is synced again.")}
           </div>
         </div>
         <label className={`inline-flex h-9 cursor-pointer items-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 ${busy ? "opacity-50 pointer-events-none" : ""}`}>
-          {busy ? "Working..." : "+ Upload photo"}
+          {t(busy ? "Working..." : "+ Upload photo")}
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={onPick} />
         </label>
       </div>
 
-      {message && <div className="mt-2 text-xs font-semibold text-slate-600">{message}</div>}
+      {message && <div className="mt-2 text-xs font-semibold text-slate-600">{/^\d+ photo\(s\) uploaded\.$/.test(message) ? t("{count} photo(s) uploaded.").replace("{count}", message.split(" ")[0]) : t(message)}</div>}
 
       <div className="mt-3 grid grid-cols-4 gap-3 sm:grid-cols-6">
         {china.map((src) => (
           <div key={src} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200">
-            <img src={src} alt="China" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-            <span className="absolute bottom-0 left-0 rounded-tr bg-black/70 px-1 text-[9px] font-bold text-white">China</span>
+            <img src={src} alt={t("China")} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+            <span className="absolute bottom-0 left-0 rounded-tr bg-black/70 px-1 text-[9px] font-bold text-white">{t("China")}</span>
           </div>
         ))}
         {custom.map((src) => (
           <div key={src} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200">
-            <img src={src} alt="Uploaded" className="h-full w-full object-cover" />
+            <img src={src} alt={t("Uploaded")} className="h-full w-full object-cover" />
             <button
               type="button"
               onClick={() => remove(src)}
               className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white"
-              title="Remove"
+              title={t("Remove")}
             >
               <X size={12} />
             </button>
           </div>
         ))}
         {!china.length && !custom.length && (
-          <div className="col-span-full py-4 text-center text-xs text-slate-400">No photo yet.</div>
+          <div className="col-span-full py-4 text-center text-xs text-slate-400">{t("No photo yet.")}</div>
         )}
       </div>
     </div>
@@ -252,6 +255,7 @@ function PhotoManager({ pkg, onChanged }) {
 }
 
 function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState(editing || emptyForm);
 
   useEffect(() => setForm(editing || emptyForm), [editing]);
@@ -281,10 +285,10 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
         <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {editing ? "Edit Package" : "Receive / Create Package"}
+              {t(editing ? "Edit Package" : "Receive / Create Package")}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Use manual entry only when the China source does not provide the package.
+              {t("Use manual entry only when the China source does not provide the package.")}
             </p>
           </div>
           <button onClick={onClose} className="rounded-lg p-2 hover:bg-slate-100"><X size={19} /></button>
@@ -298,10 +302,10 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
           className="space-y-6 p-5"
         >
           <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-            <div className="mb-3 text-sm font-bold text-slate-900">1. Package Identification</div>
+            <div className="mb-3 text-sm font-bold text-slate-900">{t("1. Package Identification")}</div>
             <div className="grid gap-4 md:grid-cols-3">
-              <Field label="Package Code"><Input value={form.code} onChange={(e) => set("code", e.target.value)} placeholder="Auto-generated" /></Field>
-              <Field label="China Tracking Number"><Input value={form.trackingNumber} onChange={(e) => set("trackingNumber", e.target.value)} placeholder="Tracking / waybill" /></Field>
+              <Field label="Package Code"><Input value={form.code} onChange={(e) => set("code", e.target.value)} placeholder={t("Auto-generated")} /></Field>
+              <Field label="China Tracking Number"><Input value={form.trackingNumber} onChange={(e) => set("trackingNumber", e.target.value)} placeholder={t("Tracking / waybill")} /></Field>
               <Field label="Customer ID"><Input required value={form.customerId} onChange={(e) => set("customerId", e.target.value)} placeholder="HFL00001" /></Field>
               <Field label="Customer Name"><Input required value={form.customerName} onChange={(e) => set("customerName", e.target.value)} /></Field>
               <Field label="Supplier"><Input value={form.supplier} onChange={(e) => set("supplier", e.target.value)} /></Field>
@@ -310,7 +314,7 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
               <Field label="Quantity"><Input type="number" min="1" value={form.quantity} onChange={(e) => set("quantity", e.target.value)} /></Field>
               <Field label="Shipping Mode">
                 <select value={form.shippingMode} onChange={(e) => set("shippingMode", e.target.value)} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm">
-                  {MODES.map((m) => <option key={m}>{m}</option>)}
+                  {MODES.map((m) => <option key={m} value={m}>{t(m)}</option>)}
                 </select>
               </Field>
               <Field label="Pricing Type">
@@ -325,8 +329,8 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
           <div className="rounded-xl border border-slate-200 p-4">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <div className="text-sm font-bold text-slate-900">2. Warehouse & Movement</div>
-                <p className="text-xs text-slate-500">Define where the package is now and where it is going.</p>
+                <div className="text-sm font-bold text-slate-900">{t("2. Warehouse & Movement")}</div>
+                <p className="text-xs text-slate-500">{t("Define where the package is now and where it is going.")}</p>
               </div>
             </div>
             <div className="grid gap-4 md:grid-cols-4">
@@ -340,17 +344,17 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
                   className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   {editing ? (
-                    <option value={form.status}>{form.status || 'Current Status'}</option>
+                    <option value={form.status}>{t(form.status || "Current Status")}</option>
                   ) : (
                     <>
-                      <option value="Order Created">Order Created</option>
-                      <option value="Received at China Warehouse">Received at China Warehouse</option>
+                      <option value="Order Created">{t("Order Created")}</option>
+                      <option value="Received at China Warehouse">{t("Received at China Warehouse")}</option>
                     </>
                   )}
                 </select>
                 {editing && (
                   <span className="mt-1 block text-[11px] text-slate-400">
-                    Status changes must be completed from the operational workflow page.
+                    {t("Status changes must be completed from the operational workflow page.")}
                   </span>
                 )}
               </Field>
@@ -361,8 +365,8 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
           <div className="rounded-xl border border-slate-200 p-4">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <div className="text-sm font-bold text-slate-900">3. Boxes & Measurement</div>
-                <p className="text-xs text-slate-500">CBM = Length × Width × Height × Quantity.</p>
+                <div className="text-sm font-bold text-slate-900">{t("3. Boxes & Measurement")}</div>
+                <p className="text-xs text-slate-500">{t("CBM = Length × Width × Height × Quantity.")}</p>
               </div>
               <button type="button" onClick={() => setForm((f) => ({ ...f, boxes: [...f.boxes, { ...emptyBox }] }))} className="inline-flex h-9 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
                 <Plus size={14} /> Add Box
@@ -372,14 +376,14 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
             <div className="space-y-2">
               {form.boxes.map((b, i) => (
                 <div key={i} className="grid gap-2 rounded-xl bg-slate-50 p-3 md:grid-cols-7">
-                  <Input type="number" min="0" step="0.01" placeholder="Length" value={b.length} onChange={(e) => setBox(i, "length", e.target.value)} />
-                  <Input type="number" min="0" step="0.01" placeholder="Width" value={b.width} onChange={(e) => setBox(i, "width", e.target.value)} />
-                  <Input type="number" min="0" step="0.01" placeholder="Height" value={b.height} onChange={(e) => setBox(i, "height", e.target.value)} />
-                  <Input type="number" min="1" placeholder="Qty" value={b.quantity} onChange={(e) => setBox(i, "quantity", e.target.value)} />
+                  <Input type="number" min="0" step="0.01" placeholder={t("Length")} value={b.length} onChange={(e) => setBox(i, "length", e.target.value)} />
+                  <Input type="number" min="0" step="0.01" placeholder={t("Width")} value={b.width} onChange={(e) => setBox(i, "width", e.target.value)} />
+                  <Input type="number" min="0" step="0.01" placeholder={t("Height")} value={b.height} onChange={(e) => setBox(i, "height", e.target.value)} />
+                  <Input type="number" min="1" placeholder={t("Qty")} value={b.quantity} onChange={(e) => setBox(i, "quantity", e.target.value)} />
                   <select value={b.unit} onChange={(e) => setBox(i, "unit", e.target.value)} className="h-10 rounded-lg border border-slate-200 px-2 text-sm">
                     <option>cm</option><option>m</option><option>mm</option>
                   </select>
-                  <Input type="number" min="0" step="0.01" placeholder="Weight KG" value={b.weight} onChange={(e) => setBox(i, "weight", e.target.value)} />
+                  <Input type="number" min="0" step="0.01" placeholder={t("Weight KG")} value={b.weight} onChange={(e) => setBox(i, "weight", e.target.value)} />
                   <div className="flex items-center justify-between text-xs font-bold text-blue-700">
                     {boxCbm(b).toFixed(3)} CBM
                     <button type="button" disabled={form.boxes.length === 1} onClick={() => setForm((f) => ({ ...f, boxes: f.boxes.filter((_, n) => n !== i) }))} className="text-rose-500 disabled:opacity-30"><X size={15} /></button>
@@ -390,11 +394,11 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
 
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div className="rounded-xl bg-blue-50 p-4">
-                <div className="text-xs text-slate-500">Total CBM</div>
+                <div className="text-xs text-slate-500">{t("Total CBM")}</div>
                 <div className="mt-1 text-2xl font-bold text-blue-700">{totalCbm.toFixed(3)} m³</div>
               </div>
               <div className="rounded-xl bg-slate-50 p-4">
-                <div className="text-xs text-slate-500">Total Weight</div>
+                <div className="text-xs text-slate-500">{t("Total Weight")}</div>
                 <div className="mt-1 text-2xl font-bold">{totalWeight.toFixed(2)} KG</div>
               </div>
             </div>
@@ -402,12 +406,12 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
 
           {editing?.id && <PhotoManager pkg={editing} onChanged={onPhotosChanged} />}
 
-          <Field label="Operational Remarks"><textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} className="min-h-24 w-full rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-blue-500" placeholder="Damage, missing information, special handling..." /></Field>
+          <Field label="Operational Remarks"><textarea value={form.notes} onChange={(e) => set("notes", e.target.value)} className="min-h-24 w-full rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-blue-500" placeholder={t("Damage, missing information, special handling...")} /></Field>
 
           <div className="flex justify-end gap-2 border-t pt-4">
-            <button type="button" onClick={onClose} className="h-10 rounded-lg border px-4 text-sm">Cancel</button>
+            <button type="button" onClick={onClose} className="h-10 rounded-lg border px-4 text-sm">{t("Cancel")}</button>
             <button disabled={busy} className="h-10 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white disabled:opacity-60">
-              {busy ? "Saving..." : editing ? "Save Changes" : "Create Package"}
+              {t(busy ? "Saving..." : editing ? "Save Changes" : "Create Package")}
             </button>
           </div>
         </form>
@@ -417,6 +421,7 @@ function Modal({ open, onClose, onSubmit, editing, busy, onPhotosChanged }) {
 }
 
 function Stat({ icon: Icon, title, value, color = "blue", onClick }) {
+  const { t } = useLanguage();
   const cls = {
     blue: "bg-blue-50 text-blue-700",
     emerald: "bg-emerald-50 text-emerald-700",
@@ -429,23 +434,25 @@ function Stat({ icon: Icon, title, value, color = "blue", onClick }) {
     <button onClick={onClick} className="w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-sm">
       <div className="flex items-center gap-3">
         <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${cls}`}><Icon size={19} /></div>
-        <div><div className="text-xs text-slate-500">{title}</div><div className="mt-0.5 text-xl font-bold text-slate-900">{value}</div></div>
+        <div><div className="text-xs text-slate-500">{t(title)}</div><div className="mt-0.5 text-xl font-bold text-slate-900">{value}</div></div>
       </div>
     </button>
   );
 }
 
 function EmptyState({ loading }) {
+  const { t } = useLanguage();
   return (
     <div className="py-16 text-center">
       <Package className="mx-auto text-slate-300" size={40} />
-      <div className="mt-3 text-sm font-semibold text-slate-700">{loading ? "Loading packages..." : "No packages match this view"}</div>
-      <div className="mt-1 text-xs text-slate-400">Change the filters or sync the China source.</div>
+      <div className="mt-3 text-sm font-semibold text-slate-700">{t(loading ? "Loading packages..." : "No packages match this view")}</div>
+      <div className="mt-1 text-xs text-slate-400">{t("Change the filters or sync the China source.")}</div>
     </div>
   );
 }
 
 function LiveHFLPackageManagement() {
+  const { t } = useLanguage();
   const nav = useNavigate();
   const [filters, setFilters] = useState({ search: "", status: "All Status", shippingMode: "All Modes" });
   const [view, setView] = useState("all");
@@ -577,17 +584,17 @@ function LiveHFLPackageManagement() {
       <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
           <div className="mb-1 flex items-center gap-2 text-xs font-medium text-slate-500">
-            <Package size={15} /> Logistics Operations <ArrowRight size={13} /> Package Center
+            <Package size={15} /> {t("Logistics Operations")} <ArrowRight size={13} /> Package Center
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Package Control Center</h1>
-          <p className="mt-1 text-sm text-slate-500">Control packages from China receiving through Cambodia delivery.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t("Package Control Center")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("Control packages from China receiving through Cambodia delivery.")}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
 
           <button onClick={doSync} disabled={syncing} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60">
             <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
-            {syncing ? "Syncing China..." : "Sync China"}
+            {t(syncing ? "Syncing China..." : "Sync China")}
           </button>
           <button onClick={() => { setEditing(null); setModal(true); }} className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-700">
             <Plus size={16} /> Receive Package
@@ -597,13 +604,13 @@ function LiveHFLPackageManagement() {
 
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" /><span>{error}</span>
+          <AlertCircle size={18} className="mt-0.5 shrink-0" /><span>{t(error)}</span>
         </div>
       )}
 
       {syncResult && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          China sync: <b>{syncResult.received ?? 0}</b> received · <b>{syncResult.created ?? 0}</b> created · <b>{syncResult.updated ?? 0}</b> updated · <b>{syncResult.duplicates ?? 0}</b> duplicates.
+          {t("China sync:")} <b>{syncResult.received ?? 0}</b> {t("received")} · <b>{syncResult.created ?? 0}</b> {t("created")} · <b>{syncResult.updated ?? 0}</b> {t("updated")} · <b>{syncResult.duplicates ?? 0}</b> {t("duplicates")}.
         </div>
       )}
 
@@ -618,13 +625,13 @@ function LiveHFLPackageManagement() {
       </div>
 
       <div className="text-xs text-slate-500">
-        Status groups and package rows show loaded records only.
-        Database totals include all operational packages.
+        {t("Status groups and package rows show loaded records only.")}
+        {t("Database totals include all operational packages.")}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Total Volume (Database)</div>
+          <div className="text-xs text-slate-500">{t("Total Volume (Database)")}</div>
           <div className="mt-1 text-2xl font-bold text-blue-700">
             {packageSummary
               ? packageSummary.totalCbm.toLocaleString("en-US", {
@@ -638,34 +645,34 @@ function LiveHFLPackageManagement() {
               ? packageSummary.totalWeight.toLocaleString("en-US", {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
-                }) + " KG across " +
+                }) + " " + t("KG across") + " " +
                 packageSummary.totalPackages.toLocaleString("en-US") +
-                " database packages"
-              : (summaryError || "Loading database totals...")}
+                " " + t("database packages")
+              : t(summaryError || "Loading database totals...")}
           </div>
           <div className="mt-1 text-xs text-slate-400">
-            Loaded page: {totalCbm.toFixed(3)} m³ /
+            {t("Loaded page:")} {totalCbm.toFixed(3)} m³ /
             {" "}{totalWeight.toFixed(2)} KG
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Operational Queue (Loaded)</div>
+          <div className="text-xs text-slate-500">{t("Operational Queue (Loaded)")}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{counts.china + counts.cambodia + counts.delivery}</div>
-          <div className="mt-1 text-xs text-slate-400">Packages requiring operational attention</div>
+          <div className="mt-1 text-xs text-slate-400">{t("Packages requiring operational attention")}</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs text-slate-500">Last China Sync</div>
-          <div className="mt-1 text-sm font-bold text-slate-900">{logs[0]?.synced_at ? formatHflDateTime(logs[0].synced_at) : "Not synced yet"}</div>
-          <div className="mt-1 text-xs text-slate-400">Use Sync China after new waybills are available.</div>
+          <div className="text-xs text-slate-500">{t("Last China Sync")}</div>
+          <div className="mt-1 text-sm font-bold text-slate-900">{logs[0]?.synced_at ? formatHflDateTime(logs[0].synced_at) : t("Not synced yet")}</div>
+          <div className="mt-1 text-xs text-slate-400">{t("Use Sync China after new waybills are available.")}</div>
         </div>
       </div>
 
       <div className="rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3">
-        <div className="text-xs font-bold uppercase tracking-wide text-blue-700">Operational Workflow</div>
+        <div className="text-xs font-bold uppercase tracking-wide text-blue-700">{t("Operational Workflow")}</div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
           {["China", "In Transit", "Cambodia Receive", "Measure", "Ready for Billing", "Invoice", "Payment", "Delivery", "Delivered"].map((step, i) => (
             <React.Fragment key={step}>
-              <span className="rounded-full bg-white px-2.5 py-1 border border-blue-100">{step}</span>
+              <span className="rounded-full bg-white px-2.5 py-1 border border-blue-100">{t(step)}</span>
               {i < 8 && <ArrowRight size={13} className="text-blue-300" />}
             </React.Fragment>
           ))}
@@ -677,40 +684,40 @@ function LiveHFLPackageManagement() {
           <div className="mb-4 flex flex-wrap gap-2">
             {STATUS_GROUPS.map((g) => (
               <button key={g.key} onClick={() => setView(g.key)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${view === g.key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
-                {g.label} <span className="ml-1 opacity-70">{g.key === "all" ? counts[g.key] + historicalTotal : counts[g.key]}</span>
+                {t(g.label)} <span className="ml-1 opacity-70">{g.key === "all" ? counts[g.key] + historicalTotal : counts[g.key]}</span>
               </button>
             ))}
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
             <label className="min-w-[280px] flex-1">
-              <span className="mb-1 block text-xs font-semibold text-slate-600">Find Package</span>
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{t("Find Package")}</span>
               <div className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 focus-within:border-blue-500">
                 <Search size={16} className="text-slate-400" />
-                <input value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Package ID, tracking, customer, product..." className="w-full text-sm outline-none" />
+                <input value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder={t("Package ID, tracking, customer, product...")} className="w-full text-sm outline-none" />
               </div>
             </label>
             <label>
-              <span className="mb-1 block text-xs font-semibold text-slate-600">Status</span>
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{t("Status")}</span>
               <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="h-10 rounded-lg border border-slate-200 px-3 text-sm">
-                <option>All Status</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}
+                <option value="All Status">{t("All Status")}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(s)}</option>)}
               </select>
             </label>
             <label>
-              <span className="mb-1 block text-xs font-semibold text-slate-600">Mode</span>
+              <span className="mb-1 block text-xs font-semibold text-slate-600">{t("Mode")}</span>
               <select value={filters.shippingMode} onChange={(e) => setFilters((f) => ({ ...f, shippingMode: e.target.value }))} className="h-10 rounded-lg border border-slate-200 px-3 text-sm">
-                <option>All Modes</option>{MODES.map((m) => <option key={m}>{m}</option>)}
+                <option value="All Modes">{t("All Modes")}</option>{MODES.map((m) => <option key={m} value={m}>{t(m)}</option>)}
               </select>
             </label>
-            <button onClick={reset} className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm"><RotateCcw size={15} /> Reset</button>
-            <button onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm"><RefreshCw size={15} /> Refresh</button>
+            <button onClick={reset} className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm"><RotateCcw size={15} /> {t("Reset")}</button>
+            <button onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm"><RefreshCw size={15} /> {t("Refresh")}</button>
           </div>
         </div>
 
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <div>
-            <h2 className="font-bold text-slate-900">{STATUS_GROUPS.find((g) => g.key === view)?.label || "Packages"}</h2>
-            <p className="text-xs text-slate-400">{loading ? "Loading..." : `${visiblePackages.length} package records`}</p>
+            <h2 className="font-bold text-slate-900">{t(STATUS_GROUPS.find((g) => g.key === view)?.label || "Packages")}</h2>
+            <p className="text-xs text-slate-400">{loading ? t("Loading...") : `${visiblePackages.length} ${t("package records")}`}</p>
           </div>
           <div className="hidden items-center gap-2 text-xs text-slate-400 md:flex">
             <Filter size={14} /> Operational view
@@ -728,7 +735,7 @@ function LiveHFLPackageManagement() {
             </colgroup>
             <thead className="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500">
               <tr>
-                {["Package", "Customer", "Goods", "Qty / Box", "CBM", "Weight", "Route", "Mode", "Status", "Next Action", ""].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}
+                {["Package", "Customer", "Goods", "Qty / Box", "CBM", "Weight", "Route", "Mode", "Status", "Next Action", ""].map((h) => <th key={h} className="px-4 py-3">{t(h)}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -741,19 +748,19 @@ function LiveHFLPackageManagement() {
                     <td className="px-4 py-3">
                       <button onClick={() => nav(`/hfl-package/${encodeURIComponent(p.id)}`)} className="text-left">
                         <div className="font-bold text-blue-700">{p.packageId || p.code || "—"}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">{p.trackingNumber || "No tracking number"}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">{p.trackingNumber || t("No tracking number")}</div>
                       </button>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-800">{p.customerName || "Unassigned"}</div>
-                      <div className="text-[11px] text-slate-400">{p.customerId || "Needs customer"}</div>
+                      <div className="font-medium text-slate-800">{p.customerName || t("Unassigned")}</div>
+                      <div className="text-[11px] text-slate-400">{p.customerId || t("Needs customer")}</div>
                     </td>
                     <td className="max-w-[220px] px-4 py-3">
                       <div className="flex items-center gap-3">
                         <ProductThumb images={p.productImages} />
                         <div className="min-w-0">
                           <div className="truncate font-medium">{p.productName || "—"}</div>
-                          <div className="text-[11px] text-slate-400">{p.productCategory || "General goods"}</div>
+                          <div className="text-[11px] text-slate-400">{p.productCategory || t("General goods")}</div>
                         </div>
                       </div>
                     </td>
@@ -761,28 +768,28 @@ function LiveHFLPackageManagement() {
                     <td className="px-4 py-3 font-semibold">{Number(p.totalCbm || 0).toFixed(3)}</td>
                     <td className="px-4 py-3">{Number(p.totalWeight || 0).toFixed(2)} KG</td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1 text-xs"><MapPin size={13} className="text-slate-400" /> {p.fromWarehouse || "China"}</div>
-                      <div className="mt-1 text-[11px] text-slate-400">→ {p.toWarehouse || "Cambodia"}</div>
+                      <div className="flex items-center gap-1 text-xs"><MapPin size={13} className="text-slate-400" /> {p.fromWarehouse || t("China")}</div>
+                      <div className="mt-1 text-[11px] text-slate-400">→ {p.toWarehouse || t("Cambodia")}</div>
                     </td>
-                    <td className="px-4 py-3"><span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold">{p.shippingMode || "—"}</span></td>
-                    <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone(p.status)}`}>{p.status}</span></td>
+                    <td className="px-4 py-3"><span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold">{t(p.shippingMode || "—")}</span></td>
+                    <td className="px-4 py-3"><span className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone(p.status)}`}>{t(p.status)}</span></td>
                     <td className="px-4 py-3">
                       {action.route ? (
                         <button
                           onClick={() => nav(action.route)}
                           className={`whitespace-nowrap rounded-md border px-2.5 py-1.5 text-[11px] font-semibold hover:shadow-sm ${tone[action.tone]}`}
-                          title={action.label}
+                          title={t(action.label)}
                         >
-                          {action.label}
+                          {t(action.label)}
                         </button>
                       ) : (
-                        <span className={`whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold ${tone[action.tone]}`}>{action.label}</span>
+                        <span className={`whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold ${tone[action.tone]}`}>{t(action.label)}</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <button onClick={() => nav(`/hfl-package/${encodeURIComponent(p.id)}`)} title="Package 360"><Eye size={16} className="text-blue-600" /></button>
-                        <button onClick={() => { setEditing(p); setModal(true); }} title="Edit"><Pencil size={16} /></button>
+                        <button onClick={() => nav(`/hfl-package/${encodeURIComponent(p.id)}`)} title={t("Package 360")}><Eye size={16} className="text-blue-600" /></button>
+                        <button onClick={() => { setEditing(p); setModal(true); }} title={t("Edit")}><Pencil size={16} /></button>
                       </div>
                     </td>
                   </tr>
@@ -805,12 +812,12 @@ function LiveHFLPackageManagement() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3">
           <div className="text-sm text-slate-600">
             <div className="font-semibold">
-              Operational Packages
+              {t("Operational Packages")}
             </div>
             <div className="text-xs text-slate-500">
               {pageInfo.total > 0
-                ? `Showing ${(pageInfo.currentPage - 1) * 100 + 1}–${Math.min(pageInfo.currentPage * 100, pageInfo.total)} of ${pageInfo.total.toLocaleString("en-US")}`
-                : "No operational packages on this page"}
+                ? `${t("Showing")} ${(pageInfo.currentPage - 1) * 100 + 1}–${Math.min(pageInfo.currentPage * 100, pageInfo.total)} ${t("of")} ${pageInfo.total.toLocaleString("en-US")}`
+                : t("No operational packages on this page")}
             </div>
           </div>
 
@@ -821,11 +828,11 @@ function LiveHFLPackageManagement() {
               disabled={loading || page <= 1}
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Previous
+              {t("Previous")}
             </button>
 
             <span className="text-sm font-semibold text-slate-700">
-              Page {pageInfo.currentPage} of {pageInfo.lastPage}
+              {t("Page")} {pageInfo.currentPage} {t("of")} {pageInfo.lastPage}
             </span>
 
             <button
@@ -834,7 +841,7 @@ function LiveHFLPackageManagement() {
               disabled={loading || page >= pageInfo.lastPage}
               className="rounded-lg border border-blue-200 bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              {t("Next")}
             </button>
           </div>
         </div>

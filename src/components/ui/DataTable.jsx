@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageContext.jsx";
 import React from "react";
 import StatusPill from "./StatusPill.jsx";
 
@@ -11,6 +12,7 @@ import StatusPill from "./StatusPill.jsx";
  * A column with type: "link" renders blue underlined text.
  */
 export default function DataTable({ columns, rows, dense = false }) {
+  const { t } = useLanguage();
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-[13px]">
@@ -21,7 +23,7 @@ export default function DataTable({ columns, rows, dense = false }) {
                 key={col.key}
                 className={`text-${col.align || "left"} font-medium text-slate-400 text-[11px] uppercase tracking-wide px-4 py-2 whitespace-nowrap`}
               >
-                {col.label}
+                {typeof col.label === 'string' ? t(col.label) : col.label}
               </th>
             ))}
           </tr>

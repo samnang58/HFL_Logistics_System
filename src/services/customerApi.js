@@ -131,3 +131,12 @@ function inputForDisable() {
     notes: "",
   };
 }
+
+// Retrieve safe customer change history; no old/new personal values.
+export async function getCustomerEditHistory(id) {
+  const response = await apiClient.get(
+    `/customers/${encodeURIComponent(id)}/history`
+  );
+  const payload = unwrap(response);
+  return Array.isArray(payload?.history) ? payload.history : [];
+}

@@ -48,6 +48,15 @@ class AuthController extends ApiController
             );
         }
 
+        // Partner accounts are API-only and cannot use staff login.
+        if ($user->role === 'china_customer_api') {
+            return $this->fail(
+                'Invalid credentials',
+                [],
+                401
+            );
+        }
+
         // Block disabled staff BEFORE creating a token.
         if (!$user->is_active) {
             return $this->fail(

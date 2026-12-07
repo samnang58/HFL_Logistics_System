@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useState } from "react";
 import apiClient from "../api/apiClient.js";
 
@@ -10,6 +11,7 @@ export default function LegacyPackageInlineRows({
   search = "",
   onTotal,
 }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState(search);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
@@ -91,7 +93,7 @@ export default function LegacyPackageInlineRows({
       {loading && (
         <tr>
           <td colSpan={11} className="px-4 py-5 text-slate-500">
-            Loading old package records...
+            {t("Loading old package records...")}
           </td>
         </tr>
       )}
@@ -99,7 +101,7 @@ export default function LegacyPackageInlineRows({
       {error && (
         <tr>
           <td colSpan={11} className="px-4 py-4 text-red-600">
-            {error}
+            {t(error)}
           </td>
         </tr>
       )}
@@ -114,7 +116,7 @@ export default function LegacyPackageInlineRows({
               {show(p.legacy_package_id)}
             </div>
             <span className="mt-1 inline-block rounded bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-              OLD
+              {t("OLD")}
             </span>
             <div
               className="mt-1 max-w-44 truncate text-[11px] text-slate-500"
@@ -129,11 +131,11 @@ export default function LegacyPackageInlineRows({
           </td>
 
           <td className="px-4 py-3 text-slate-500">
-            ERPNext record
+            {t("ERPNext record")}
           </td>
 
           <td className="px-4 py-3">
-            {p.item_count} items
+            {p.item_count} {t("items")}
           </td>
 
           <td className="px-4 py-3">
@@ -149,16 +151,16 @@ export default function LegacyPackageInlineRows({
           </td>
 
           <td className="px-4 py-3">
-            {show(p.shipping_mode)}
+            {t(show(p.shipping_mode))}
           </td>
 
           <td className="px-4 py-3">
-            {show(p.source_status)}
+            {t(show(p.source_status))}
           </td>
 
           <td className="px-4 py-3">
             <span className="whitespace-nowrap rounded border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600">
-              Archived
+              {t("Archived")}
             </span>
           </td>
 
@@ -168,7 +170,7 @@ export default function LegacyPackageInlineRows({
               onClick={() => openDetails(p.id)}
               className="font-semibold text-blue-600 hover:underline"
             >
-              View
+              {t("View")}
             </button>
           </td>
         </tr>
@@ -177,7 +179,7 @@ export default function LegacyPackageInlineRows({
       {!loading && rows.length === 0 && !error && (
         <tr>
           <td colSpan={11} className="p-4 text-center text-slate-500">
-            No matching old packages.
+            {t("No matching old packages.")}
           </td>
         </tr>
       )}
@@ -186,8 +188,8 @@ export default function LegacyPackageInlineRows({
         <td colSpan={11} className="px-4 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm text-slate-600">
-              Old records: <strong>{total.toLocaleString()}</strong>
-              {" · "}Page {page} of {lastPage}
+              {t("Old records:")} <strong>{total.toLocaleString()}</strong>
+              {" · "}{t("Page")} {page} {t("of")} {lastPage}
             </span>
 
             <div className="flex gap-2">
@@ -197,7 +199,7 @@ export default function LegacyPackageInlineRows({
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="rounded border bg-white px-3 py-2 text-sm disabled:opacity-40"
               >
-                Previous
+                {t("Previous")}
               </button>
               <button
                 type="button"
@@ -205,7 +207,7 @@ export default function LegacyPackageInlineRows({
                 onClick={() => setPage((p) => p + 1)}
                 className="rounded border bg-white px-3 py-2 text-sm disabled:opacity-40"
               >
-                Next
+                {t("Next")}
               </button>
             </div>
           </div>
@@ -215,7 +217,7 @@ export default function LegacyPackageInlineRows({
       {detailLoading && (
         <tr>
           <td colSpan={11} className="p-4 text-slate-500">
-            Loading old package details...
+            {t("Loading old package details...")}
           </td>
         </tr>
       )}
@@ -230,7 +232,7 @@ export default function LegacyPackageInlineRows({
                     {show(detail.legacy_package_id)}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    ERPNext package information
+                    {t("ERPNext package information")}
                   </p>
                 </div>
                 <button
@@ -238,32 +240,32 @@ export default function LegacyPackageInlineRows({
                   onClick={() => setDetail(null)}
                   className="rounded border px-3 py-1 text-sm"
                 >
-                  Close
+                  {t("Close")}
                 </button>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-500">Customer</div>
+                  <div className="text-xs text-slate-500">{t("Customer")}</div>
                   {show(detail.customer_id)}
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500">Container</div>
+                  <div className="text-xs text-slate-500">{t("Container")}</div>
                   {show(detail.legacy_container_id)}
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500">Status</div>
-                  {show(detail.source_status)}
+                  <div className="text-xs text-slate-500">{t("Status")}</div>
+                  {t(show(detail.source_status))}
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500">Shipping Date</div>
+                  <div className="text-xs text-slate-500">{t("Shipping Date")}</div>
                   {show(detail.shipping_date)}
                 </div>
               </div>
 
               <div>
                 <div className="text-sm font-semibold">
-                  Original Tracking
+                  {t("Original Tracking")}
                 </div>
                 <div className="mt-2 rounded bg-slate-50 p-3 text-xs break-all whitespace-pre-wrap">
                   {show(detail.tracking_raw)}
@@ -272,15 +274,15 @@ export default function LegacyPackageInlineRows({
 
               <div>
                 <h4 className="font-semibold">
-                  Tracking History ({detail.history_count || 0})
+                  {t("Tracking History")} ({detail.history_count || 0})
                 </h4>
                 <div className="mt-3 max-h-80 overflow-y-auto border-l-2 border-blue-200 pl-4">
                   {(detail.history || []).map((event) => (
                     <div key={event.id} className="mb-3">
                       <div className="text-sm font-semibold">
-                        {show(event.status)}
+                        {t(show(event.status))}
                         {Number(event.is_return) === 1
-                          ? " · Return"
+                          ? " · " + t("Return")
                           : ""}
                       </div>
                       <div className="text-xs text-slate-500">
@@ -291,14 +293,14 @@ export default function LegacyPackageInlineRows({
                 </div>
                 {Number(detail.history_count || 0) > 500 && (
                   <p className="text-xs text-amber-700">
-                    Showing first 500 events only.
+                    {t("Showing first 500 events only.")}
                   </p>
                 )}
               </div>
 
               <div>
                 <h4 className="font-semibold">
-                  Items ({detail.item_count})
+                  {t("Items")} ({detail.item_count})
                 </h4>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-full text-sm">
@@ -310,7 +312,7 @@ export default function LegacyPackageInlineRows({
                               key={name}
                               className="px-3 py-2 text-left"
                             >
-                              {name}
+                              {t(name)}
                             </th>
                           )
                         )}

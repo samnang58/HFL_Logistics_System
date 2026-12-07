@@ -18,6 +18,9 @@ class ChinaWayBillSyncTest extends TestCase
 
     public function test_china_waybill_sync_and_china_warehouse_receipt_keep_identifiers_separate(): void
     {
+        // Enable China sync only inside this isolated test.
+        config()->set('hfl_erpnext_auto.china_sync_enabled', true);
+
         // Authenticate an Admin in the isolated test database.
         $user = User::create([
             'name' => 'China Sync Test Admin',
@@ -66,8 +69,7 @@ class ChinaWayBillSyncTest extends TestCase
             }
         );
 
-        // Step 1: sync the fake China waybill.
-        // STEP 206: TEST-ONLY SCHEMA ALIGNMENT.
+        // TEST-ONLY SCHEMA ALIGNMENT.
         // Production MySQL permits NULL pricing_type.
         if (
             !app()->environment('testing') ||
@@ -84,11 +86,10 @@ class ChinaWayBillSyncTest extends TestCase
             }
         );
 
+        // Step 1: sync the fake China waybill.
         $syncResponse = $this->postJson('/api/v1/packages/sync-china');
 
         $syncResponse->assertSuccessful();
-
-
 
         $package = Package::where(
             'china_waybill_number',
@@ -97,18 +98,18 @@ class ChinaWayBillSyncTest extends TestCase
 
         $this->assertNotNull($package);
 
-        // STEP 208: CONTAINER PACKAGE COUNT.
-        $countContainer = \App\Models\Container::where(
+        // Verify container package count.
+        $countContainer = Container::where(
             'container_number',
             $package->china_container_number
         )->first();
 
         $this->assertNotNull($countContainer);
+
         $this->assertSame(
             1,
             $countContainer->packages()->count()
         );
-
 
         $this->assertSame(
             '8899006677100',

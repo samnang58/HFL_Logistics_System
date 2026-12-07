@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Telegram\TelegramWebhookController;
+use App\Http\Controllers\Telegram\TelegramAdminLinkController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CustomerAuthController;
 use App\Http\Controllers\CustomerShipmentController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\LeadController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ChinaSyncController;
+use App\Http\Controllers\CustomerSyncLogController;
 use App\Http\Controllers\CambodiaWarehouseController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\BillingSettingsController;
@@ -50,10 +52,10 @@ Route::prefix('v1')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/customer/login', [CustomerAuthController::class, 'login']);
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('/customer/login', [CustomerAuthController::class, 'login'])->middleware('throttle:5,1');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'customer-account'])->group(function () {
         Route::get('/customer/me', [CustomerAuthController::class, 'me']);
         Route::post('/customer/profile/avatar', [CustomerAuthController::class, 'uploadAvatar']);
         Route::post('/customer/logout', [CustomerAuthController::class, 'logout']);
@@ -87,6 +89,12 @@ Route::prefix('v1')->group(function () {
     ])->where('n', '[0-9]+');
 
     Route::middleware(['auth:sanctum', 'active-staff'])->group(function () {
+
+        Route::post('/telegram/admin/link-code', [
+            TelegramAdminLinkController::class,
+            'createCode',
+        ])->middleware(['permission:telegram.admin_access', 'throttle:5,1']);
+
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
@@ -162,6 +170,11 @@ Route::prefix('v1')->group(function () {
         Route::middleware('permission:customers.view')->group(function () {
             Route::apiResource('customers', CustomerController::class)
                 ->only(['index', 'show']);
+
+            Route::get('/customers/{id}/history', [
+                \App\Http\Controllers\CustomerEditHistoryController::class,
+                'index',
+            ])->whereNumber('id');
 
             Route::get('/customers/{id}/360', [
                 CustomerController::class,
@@ -255,6 +268,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/china-sync/status', [ChinaSyncController::class, 'status']);
             Route::get('/china-sync/preview', [ChinaSyncController::class, 'preview']);
             Route::get('/china-sync/logs', [ChinaSyncController::class, 'logs']);
+            Route::get('/china-customer-sync/logs', [CustomerSyncLogController::class, 'index']);
 
             Route::get('/china-sync/mock/status', [MockChinaApiController::class, 'status']);
             Route::get('/china-sync/mock/data', [MockChinaApiController::class, 'data']);
@@ -772,3 +786,13 @@ Route::prefix('v1')->group(function () {
     'auth:sanctum',
     'throttle:20,1',
 ])->name('partner.china.customer-codes.index');
+
+// HFL partner customer validation API.
+// Dedicated Sanctum token scope only.
+\Illuminate\Support\Facades\Route::post(
+    'partner/china/customers/validate',
+    \App\Http\Controllers\Api\ChinaCustomerValidationController::class
+)->middleware([
+    'auth:sanctum',
+    'throttle:20,1',
+])->name('partner.china.customers.validate');
