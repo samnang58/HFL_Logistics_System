@@ -786,3 +786,13 @@ Route::prefix('v1')->group(function () {
     'auth:sanctum',
     'throttle:20,1',
 ])->name('partner.china.customer-codes.index');
+
+// HFL partner customer validation API.
+// Dedicated Sanctum token scope only.
+\Illuminate\Support\Facades\Route::post(
+    'partner/china/customers/validate',
+    \App\Http\Controllers\Api\ChinaCustomerValidationController::class
+)->middleware([
+    'auth:sanctum',
+    'throttle:20,1',
+])->name('partner.china.customers.validate');

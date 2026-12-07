@@ -361,6 +361,27 @@ SQL
 
             $customer->update($data);
 
+            // Record customer changes for future YangCheng sync.
+            // No external HTTP request is made here.
+            if (
+                $customer->wasChanged(['full_name', 'status', 'customer_id', 'customer_code']) &&
+                is_string($customer->customer_id) &&
+                $customer->customer_id === $customer->customer_code &&
+                preg_match('/^[A-Z0-9]{3,20}$/D', $customer->customer_id) === 1 &&
+                !str_starts_with($customer->customer_id, 'HFLTEST')
+            ) {
+                CustomerSyncLog::updateOrCreate(
+                    ['customer_id' => $customer->customer_id],
+                    [
+                        'status' => 'pending',
+                        'attempts' => 0,
+                        'last_error' => null,
+                        'last_attempt_at' => null,
+                        'synced_at' => null,
+                    ]
+                );
+            }
+
             // Record changed field names only, never their values.
             // Audit and customer update share the same DB transaction.
             $auditableFields = [
@@ -409,6 +430,55 @@ SQL
                 ),
                 'Customer updated successfully'
             );
+        });
+    }
+
+
+    public function destroy($id)
+    {
+        return DB::transaction(function () use ($id) {
+            $customer = Customer::query()
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $identifiers = array_values(array_unique(array_filter([
+                (string) ($customer->customer_id ?? ''),
+                (string) ($customer->customer_code ?? ''),
+                (string) ($customer->username ?? ''),
+            ], static fn ($value) => $value !== '')));
+
+            $tables = [
+                'customer_sync_logs',
+                'deliveries',
+                'incomes',
+                'invoices',
+                'legacy_packages',
+                'notifications',
+                'packages',
+                'payments',
+                'quotations',
+                'telegram_customer_links',
+                'telegram_notification_logs',
+            ];
+
+            foreach ($tables as $table) {
+                if (
+                    $identifiers &&
+                    DB::table($table)
+                        ->whereIn('customer_id', $identifiers)
+                        ->exists()
+                ) {
+                    return $this->fail(
+                        'This customer has related records. Set the customer status to Inactive instead.',
+                        [],
+                        409
+                    );
+                }
+            }
+
+            $customer->delete();
+
+            return $this->ok(null, 'Customer deleted successfully');
         });
     }
 
