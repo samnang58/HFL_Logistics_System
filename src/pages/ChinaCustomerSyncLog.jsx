@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   RefreshCw, Users, Clock3, CheckCircle2, AlertTriangle,
@@ -16,25 +17,28 @@ const statusStyle = {
 };
 
 function StatusBadge({ status }) {
+  const { t } = useLanguage();
   const value = String(status || "unknown").toLowerCase();
   return (
     <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${statusStyle[value] || "bg-slate-50 text-slate-600 border-slate-200"}`}>
-      {value.toUpperCase()}
+      {t(value.charAt(0).toUpperCase() + value.slice(1)) === value.charAt(0).toUpperCase() + value.slice(1) ? value.toUpperCase() : t(value.charAt(0).toUpperCase() + value.slice(1))}
     </span>
   );
 }
 
 function SummaryCard({ icon: Icon, title, value, color }) {
+  const { t } = useLanguage();
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4">
       <Icon size={19} className={color} />
-      <p className="mt-4 text-xs text-slate-500">{title}</p>
+      <p className="mt-4 text-xs text-slate-500">{t(title)}</p>
       <p className="mt-1 text-2xl font-bold text-slate-950">{value ?? 0}</p>
     </div>
   );
 }
 
 export default function ChinaCustomerSyncLog() {
+  const { t } = useLanguage();
   const [data, setData] = useState(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -72,10 +76,10 @@ export default function ChinaCustomerSyncLog() {
         <div>
           <div className="flex items-center gap-2">
             <RefreshCw className="text-blue-600" size={22} />
-            <h1 className="text-2xl font-bold text-slate-950">China Customer Sync Log</h1>
+            <h1 className="text-2xl font-bold text-slate-950">{t("China Customer Sync Log")}</h1>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            HFL customer synchronization history · Read-only monitoring
+            {t("HFL customer synchronization history · Read-only monitoring")}
           </p>
         </div>
         <button
@@ -84,7 +88,7 @@ export default function ChinaCustomerSyncLog() {
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50"
         >
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
 
@@ -98,8 +102,8 @@ export default function ChinaCustomerSyncLog() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
           <div>
-            <h2 className="font-bold text-slate-900">Customer Sync History</h2>
-            <p className="mt-1 text-xs text-slate-500">Customer records queued for China synchronization</p>
+            <h2 className="font-bold text-slate-900">{t("Customer Sync History")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t("Customer records queued for China synchronization")}</p>
           </div>
           <div className="relative w-full sm:w-72">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -112,7 +116,7 @@ export default function ChinaCustomerSyncLog() {
               onKeyDown={(event) => {
                 if (event.key === "Enter") load();
               }}
-              placeholder="Search Customer ID or name..."
+              placeholder={t("Search Customer ID or name...")}
               className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-400"
             />
           </div>
@@ -120,7 +124,7 @@ export default function ChinaCustomerSyncLog() {
 
         {error && (
           <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {error}
+            {t(error)}
           </div>
         )}
 
@@ -129,7 +133,7 @@ export default function ChinaCustomerSyncLog() {
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 {["Customer ID", "Customer Name", "Status", "Attempts", "Last Attempt", "Synced At", "Last Error"].map((heading) => (
-                  <th key={heading} className="px-4 py-3 font-semibold">{heading}</th>
+                  <th key={heading} className="px-4 py-3 font-semibold">{t(heading)}</th>
                 ))}
               </tr>
             </thead>
@@ -137,7 +141,7 @@ export default function ChinaCustomerSyncLog() {
               {logs.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-semibold text-slate-800">{item.customer_id}</td>
-                  <td className="px-4 py-3 text-slate-700">{item.full_name || "Customer not found"}</td>
+                  <td className="px-4 py-3 text-slate-700">{item.full_name || t("Customer not found")}</td>
                   <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
                   <td className="px-4 py-3 tabular-nums">{item.attempts ?? 0}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-600">{fmt(item.last_attempt_at)}</td>
@@ -151,13 +155,13 @@ export default function ChinaCustomerSyncLog() {
                 <tr>
                   <td colSpan={7} className="p-12 text-center text-slate-400">
                     <Database size={28} className="mx-auto mb-2 opacity-50" />
-                    No customer sync logs found.
+                    {t("No customer sync logs found.")}
                   </td>
                 </tr>
               )}
               {loading && (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center text-slate-400">Loading customer sync logs...</td>
+                  <td colSpan={7} className="p-10 text-center text-slate-400">{t("Loading customer sync logs...")}</td>
                 </tr>
               )}
             </tbody>
@@ -166,25 +170,25 @@ export default function ChinaCustomerSyncLog() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-4">
           <p className="text-xs text-slate-500">
-            Showing {pagination.from ?? 0}–{pagination.to ?? 0} of {pagination.total ?? 0} records
+            {t("Showing")} {pagination.from ?? 0}–{pagination.to ?? 0} {t("of")} {pagination.total ?? 0} {t("records")}
           </p>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setPage((current) => Math.max(1, current - 1))}
               disabled={!pagination.prev_page_url || loading}
               className="rounded-lg border p-2 text-slate-600 disabled:opacity-30"
-              aria-label="Previous page"
+              aria-label={t("Previous page")}
             >
               <ChevronLeft size={17} />
             </button>
             <span className="text-xs text-slate-600">
-              Page {pagination.current_page ?? page} / {pagination.last_page ?? 1}
+              {t("Page")} {pagination.current_page ?? page} / {pagination.last_page ?? 1}
             </span>
             <button
               onClick={() => setPage((current) => current + 1)}
               disabled={!pagination.next_page_url || loading}
               className="rounded-lg border p-2 text-slate-600 disabled:opacity-30"
-              aria-label="Next page"
+              aria-label={t("Next page")}
             >
               <ChevronRight size={17} />
             </button>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../api/apiClient.js";
@@ -8,6 +9,7 @@ const show = (value) =>
     : String(value);
 
 export default function LegacyPackageBrowser() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [input, setInput] = useState("");
@@ -77,10 +79,10 @@ export default function LegacyPackageBrowser() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Historical Packages
+            {t("Historical Packages")}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            ERPNext archived data · Read only
+            {t("ERPNext archived data · Read only")}
           </p>
         </div>
 
@@ -89,7 +91,7 @@ export default function LegacyPackageBrowser() {
           onClick={() => navigate("/hfl-package")}
           className="rounded-lg border px-4 py-2 text-sm font-semibold"
         >
-          Back to Live Packages
+          {t("Back to Live Packages")}
         </button>
       </div>
 
@@ -104,7 +106,7 @@ export default function LegacyPackageBrowser() {
         >
           <input
             className="flex-1 min-w-48 rounded-lg border px-3 py-2 text-sm"
-            placeholder="Package ID, Customer ID, Tracking..."
+            placeholder={t("Package ID, Customer ID, Tracking...")}
             value={input}
             maxLength={120}
             onChange={(e) => setInput(e.target.value)}
@@ -114,7 +116,7 @@ export default function LegacyPackageBrowser() {
             type="submit"
             className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
           >
-            Search
+            {t("Search")}
           </button>
 
           <button
@@ -126,21 +128,21 @@ export default function LegacyPackageBrowser() {
               setPage(1);
             }}
           >
-            Clear
+            {t("Clear")}
           </button>
         </form>
 
         <div className="mt-3 text-sm text-slate-600">
-          Historical packages found:{" "}
+          {t("Historical packages found:")}{" "}
           <strong>{Number(result?.total || 0).toLocaleString()}</strong>
         </div>
 
         {loading && (
-          <p className="mt-4 text-sm text-slate-500">Loading...</p>
+          <p className="mt-4 text-sm text-slate-500">{t("Loading...")}</p>
         )}
 
         {error && (
-          <p className="mt-4 text-sm text-red-600">{error}</p>
+          <p className="mt-4 text-sm text-red-600">{t(error)}</p>
         )}
 
         {!loading && (
@@ -162,7 +164,7 @@ export default function LegacyPackageBrowser() {
                       key={title}
                       className="px-3 py-3 text-left text-xs font-semibold"
                     >
-                      {title}
+                      {t(title)}
                     </th>
                   ))}
                 </tr>
@@ -205,7 +207,7 @@ export default function LegacyPackageBrowser() {
                     </td>
 
                     <td className="px-3 py-3">
-                      {show(p.source_status)}
+                      {t(show(p.source_status))}
                     </td>
 
                     <td className="px-3 py-3">
@@ -222,7 +224,7 @@ export default function LegacyPackageBrowser() {
                         className="font-semibold text-blue-600 hover:underline"
                         onClick={() => openPackage(p.id)}
                       >
-                        View
+                        {t("View")}
                       </button>
                     </td>
                   </tr>
@@ -232,7 +234,7 @@ export default function LegacyPackageBrowser() {
 
             {rows.length === 0 && (
               <p className="p-5 text-center text-slate-500">
-                No historical packages found.
+                {t("No historical packages found.")}
               </p>
             )}
           </div>
@@ -245,11 +247,11 @@ export default function LegacyPackageBrowser() {
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             className="rounded border px-3 py-2 text-sm disabled:opacity-40"
           >
-            Previous
+            {t("Previous")}
           </button>
 
           <span className="text-sm">
-            Page {page} of {lastPage}
+            {t("Page")} {page} {t("of")} {lastPage}
           </span>
 
           <button
@@ -258,7 +260,7 @@ export default function LegacyPackageBrowser() {
             onClick={() => setPage((p) => p + 1)}
             className="rounded border px-3 py-2 text-sm disabled:opacity-40"
           >
-            Next
+            {t("Next")}
           </button>
         </div>
       </div>
@@ -271,7 +273,7 @@ export default function LegacyPackageBrowser() {
                 {show(detail.legacy_package_id)}
               </h2>
               <p className="text-xs text-slate-500">
-                Historical Package Details · Read only
+                {t("Historical Package Details · Read only")}
               </p>
             </div>
 
@@ -280,31 +282,31 @@ export default function LegacyPackageBrowser() {
               onClick={() => setDetail(null)}
               className="rounded border px-3 py-1 text-sm"
             >
-              Close
+              {t("Close")}
             </button>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
             <div>
-              <div className="text-xs text-slate-500">Customer</div>
+              <div className="text-xs text-slate-500">{t("Customer")}</div>
               {show(detail.customer_id)}
             </div>
             <div>
-              <div className="text-xs text-slate-500">Container ID</div>
+              <div className="text-xs text-slate-500">{t("Container ID")}</div>
               {show(detail.legacy_container_id)}
             </div>
             <div>
-              <div className="text-xs text-slate-500">Status</div>
-              {show(detail.source_status)}
+              <div className="text-xs text-slate-500">{t("Status")}</div>
+              {t(show(detail.source_status))}
             </div>
             <div>
-              <div className="text-xs text-slate-500">Shipping Mode</div>
-              {show(detail.shipping_mode)}
+              <div className="text-xs text-slate-500">{t("Shipping Mode")}</div>
+              {t(show(detail.shipping_mode))}
             </div>
           </div>
 
           <div>
-            <div className="text-sm font-semibold">Original Tracking</div>
+            <div className="text-sm font-semibold">{t("Original Tracking")}</div>
             <div className="mt-2 rounded bg-slate-50 p-3 text-xs break-all whitespace-pre-wrap">
               {show(detail.tracking_raw)}
             </div>
@@ -312,15 +314,15 @@ export default function LegacyPackageBrowser() {
 
           <div>
             <h3 className="font-semibold">
-              Tracking History ({detail.history_count || 0})
+              {t("Tracking History")} ({detail.history_count || 0})
             </h3>
 
             <div className="mt-3 max-h-80 overflow-y-auto border-l-2 border-blue-200 pl-4 space-y-3">
               {(detail.history || []).map((event) => (
                 <div key={event.id}>
                   <div className="font-medium text-sm">
-                    {show(event.status)}
-                    {Number(event.is_return) === 1 ? " · Return" : ""}
+                    {t(show(event.status))}
+                    {Number(event.is_return) === 1 ? " · " + t("Return") : ""}
                   </div>
                   <div className="text-xs text-slate-500">
                     {show(event.event_at)}
@@ -331,14 +333,14 @@ export default function LegacyPackageBrowser() {
 
             {Number(detail.history_count || 0) > 500 && (
               <p className="mt-2 text-xs text-amber-700">
-                Only the first 500 events are shown.
+                {t("Only the first 500 events are shown.")}
               </p>
             )}
           </div>
 
           <div>
             <h3 className="font-semibold">
-              Historical Items ({detail.item_count})
+              {t("Historical Items")} ({detail.item_count})
             </h3>
 
             <div className="mt-3 overflow-x-auto">
@@ -347,7 +349,7 @@ export default function LegacyPackageBrowser() {
                   <tr>
                     {["Item Code", "Item", "Qty", "Price"].map((x) => (
                       <th key={x} className="px-3 py-2 text-left">
-                        {x}
+                        {t(x)}
                       </th>
                     ))}
                   </tr>

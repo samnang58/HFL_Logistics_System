@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageContext.jsx";
 import React from "react";
 import { ArrowUp, ArrowDown, MoreHorizontal } from "lucide-react";
 import { Card } from "./Card.jsx";
@@ -25,6 +26,7 @@ export default function StatCard({
   tint,
   menu = true,
 }) {
+  const { t } = useLanguage();
   const changeColor = direction === "down" ? "text-rose-500" : "text-emerald-600";
   const ArrowIcon = direction === "down" ? ArrowDown : ArrowUp;
 
@@ -38,7 +40,7 @@ export default function StatCard({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-1">
-            <p className="text-[11px] font-medium text-slate-500 leading-tight">{label}</p>
+            <p className="text-[11px] font-medium text-slate-500 leading-tight">{typeof label === 'string' ? t(label) : label}</p>
             {menu && <MoreHorizontal size={15} className="text-slate-400 shrink-0" />}
           </div>
           <p className="text-2xl font-bold text-slate-900 mt-1">{value}</p>
@@ -46,10 +48,10 @@ export default function StatCard({
             <p className={`text-xs font-medium flex items-center gap-1 mt-0.5 ${changeColor}`}>
               <ArrowIcon size={12} />
               {change}
-              {changeLabel && <span className="text-slate-400 font-normal">{changeLabel}</span>}
+              {changeLabel && <span className="text-slate-400 font-normal">{typeof changeLabel === 'string' ? t(changeLabel) : changeLabel}</span>}
             </p>
           )}
-          {note && <p className="text-xs text-slate-400 mt-0.5">{note}</p>}
+          {note && <p className="text-xs text-slate-400 mt-0.5">{typeof note === 'string' ? t(note) : note}</p>}
         </div>
       </div>
     </Card>

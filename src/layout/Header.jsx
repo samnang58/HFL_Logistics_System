@@ -5,6 +5,7 @@ import { NAV_SECTIONS } from "../data/navigation.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import StaffAvatar from "../components/StaffAvatar.jsx";
 import apiClient from "../api/apiClient.js";
+import { useLanguage, LANGUAGES } from "../i18n/LanguageContext.jsx";
 
 const NOTIFICATIONS = [
   { title: "New mobile user registered", time: "1 minute ago" },
@@ -67,7 +68,8 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
   const [showNotif, setShowNotif] = useState(false);
   const [showLang, setShowLang] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [lang, setLang] = useState("English");
+  const { language, setLanguage, t } = useLanguage();
+  const lang = LANGUAGES.find(l => l.code === language)?.label || "English";
 
   const searchRef = useOutsideClick(() => setShowResults(false));
   const notifRef = useOutsideClick(() => setShowNotif(false));
@@ -97,7 +99,7 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
               setShowResults(true);
             }}
             onFocus={() => setShowResults(true)}
-            placeholder="Search or type a command (⌘ + G)"
+            placeholder={t("Search or type a command (⌘ + G)")}
             className="bg-transparent outline-none text-sm text-slate-700 placeholder:text-slate-400 w-full"
           />
         </div>
@@ -135,7 +137,7 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
           </button>
           {showNotif && (
             <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-lg shadow-lg z-30">
-              <div className="px-4 py-3 border-b border-slate-100 font-semibold text-sm text-slate-800">Notifications</div>
+              <div className="px-4 py-3 border-b border-slate-100 font-semibold text-sm text-slate-800">{t("Notifications")}</div>
               <div className="max-h-80 overflow-y-auto">
                 {NOTIFICATIONS.map((n, i) => (
                   <div key={i} className="px-4 py-2.5 border-b border-slate-50 last:border-0 hover:bg-slate-50">
@@ -159,16 +161,16 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
           </button>
           {showLang && (
             <div className="absolute right-0 mt-1 w-32 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-30">
-              {["English", "Khmer", "Chinese"].map((l) => (
+              {LANGUAGES.map((l) => (
                 <button
-                  key={l}
+                  key={l.code}
                   onClick={() => {
-                    setLang(l);
+                    setLanguage(l.code);
                     setShowLang(false);
                   }}
-                  className={`w-full text-left px-3 py-1.5 text-sm hover:bg-slate-50 ${l === lang ? "text-blue-600 font-medium" : "text-slate-600"}`}
+                  className={`w-full text-left px-3 py-1.5 text-sm hover:bg-slate-50 ${l.code === language ? "text-blue-600 font-medium" : "text-slate-600"}`}
                 >
-                  {l}
+                  {l.label}
                 </button>
               ))}
             </div>
@@ -203,17 +205,17 @@ export default function Header({ onMenuClick, darkMode, setDarkMode }) {
               {isSuperAdmin && (
                 <button type="button" disabled={photoUploading} onClick={() => selfPhotoRef.current?.click()}
                   className="w-full text-left px-3 py-2 text-sm text-blue-700 hover:bg-slate-50 disabled:opacity-50">
-                  {photoUploading ? 'Saving photo...' : 'Update My Photo'}
+                  {t(photoUploading ? 'Saving photo...' : 'Update My Photo')}
                 </button>
               )}
               {photoError && <p className="text-xs text-red-600 px-3 py-2">{photoError}</p>}
               {['My Profile', 'Account Settings', 'Switch Company'].map(label => (
                 <button key={label} type="button" className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
-                  {label}
+                  {t(label)}
                 </button>
               ))}
               <button type="button" onClick={async () => { setShowProfile(false); await logout(); navigate('/login', { replace: true }); }}
-                className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Log Out</button>
+                className="w-full text-left px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">{t("Log Out")}</button>
             </div>
           )}
         </div>

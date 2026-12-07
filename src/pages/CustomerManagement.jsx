@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -206,6 +207,7 @@ function getSalesOwnerName(customer) {
 }
 
 function StatusBadge({ status }) {
+  const { t } = useLanguage();
   const active =
     String(status).toLowerCase() === 'active';
 
@@ -218,7 +220,7 @@ function StatusBadge({ status }) {
           : 'bg-red-50 text-red-600'
       )}
     >
-      {active ? 'Active' : 'Inactive'}
+      {t(active ? 'Active' : 'Inactive')}
     </span>
   );
 }
@@ -266,10 +268,11 @@ function Field({
   required = false,
   children,
 }) {
+  const { t } = useLanguage();
   return (
     <label className="block">
       <span className="text-xs font-semibold text-slate-600">
-        {label}
+        {t(label)}
         {required ? ' *' : ''}
       </span>
 
@@ -282,6 +285,7 @@ function CustomerIdPrefixPicker({
   value, onChange, prefixes, newPrefix, onNewPrefixChange,
   onAddPrefix, prefixSaving, prefixError,
 }) {
+  const { t } = useLanguage();
   return (
     <div>
       <Field label="Customer ID Prefix" required>
@@ -298,8 +302,8 @@ function CustomerIdPrefixPicker({
           className={input + ' min-w-0 mt-0'}
           value={newPrefix}
           maxLength={8}
-          aria-label="New customer ID prefix"
-          placeholder="New prefix, e.g. VIP2"
+          aria-label={t("New customer ID prefix")}
+          placeholder={t("New prefix, e.g. VIP2")}
           onChange={(event) => onNewPrefixChange(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
         />
         <button
@@ -308,7 +312,7 @@ function CustomerIdPrefixPicker({
           disabled={prefixSaving || !CUSTOMER_PREFIX_PATTERN.test(newPrefix)}
           onClick={onAddPrefix}
         >
-          {prefixSaving ? 'Saving...' : '+ Add Prefix'}
+          {t(prefixSaving ? 'Saving...' : '+ Add Prefix')}
         </button>
       </div>
       <p className="mt-1 text-[11px] text-slate-500">Super Admin only. Prefix: 2–8 letters/numbers; cannot overlap an existing prefix.</p>
@@ -323,6 +327,7 @@ function Modal({
   onClose,
   width = 'max-w-3xl',
 }) {
+  const { t } = useLanguage();
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4">
       <div
@@ -333,7 +338,7 @@ function Modal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h2 className="text-lg font-bold text-slate-900">
-            {title}
+            {t(title)}
           </h2>
 
           <button
@@ -354,6 +359,7 @@ function Modal({
 }
 
 export default function CustomerManagement() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [salesUsers, setSalesUsers] = useState([]);
@@ -900,11 +906,11 @@ export default function CustomerManagement() {
 
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">
-                  Customer Management
+                  {t("Customer Management")}
                 </h1>
 
                 <p className="text-sm text-slate-500">
-                  Manage customers, Sales Owners and customer accounts
+                  {t("Manage customers, Sales Owners and customer accounts")}
                 </p>
               </div>
             </div>
@@ -915,20 +921,20 @@ export default function CustomerManagement() {
             onClick={openCreate}
           >
             <Plus size={17} />
-            Add Customer
+            {t("Add Customer")}
           </Button>
         </div>
 
         {/* Messages */}
         {errorMessage && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {errorMessage}
+            {t(errorMessage)}
           </div>
         )}
 
         {message && (
           <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            {message}
+            {t(message)}
           </div>
         )}
 
@@ -939,7 +945,7 @@ export default function CustomerManagement() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">
-                  Total Customers
+                  {t("Total Customers")}
                 </p>
 
                 <p className="text-2xl font-bold text-slate-900 mt-2">
@@ -957,7 +963,7 @@ export default function CustomerManagement() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">
-                  Active Customers
+                  {t("Active Customers")}
                 </p>
 
                 <p className="text-2xl font-bold text-emerald-600 mt-2">
@@ -975,7 +981,7 @@ export default function CustomerManagement() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">
-                  Inactive Customers
+                  {t("Inactive Customers")}
                 </p>
 
                 <p className="text-2xl font-bold text-red-600 mt-2">
@@ -993,7 +999,7 @@ export default function CustomerManagement() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">
-                  Company Customers
+                  {t("Company Customers")}
                 </p>
 
                 <p className="text-2xl font-bold text-purple-600 mt-2">
@@ -1026,7 +1032,7 @@ export default function CustomerManagement() {
                     event.target.value
                   )
                 }
-                placeholder="Search customer, ID, phone, email..."
+                placeholder={t("Search customer, ID, phone, email...")}
                 className={cn(
                   input,
                   'pl-10'
@@ -1043,16 +1049,14 @@ export default function CustomerManagement() {
               }
               className={input}
             >
-              <option>
-                All Groups
-              </option>
+              <option value="All Groups">{t("All Groups")}</option>
 
               {groups.map((item) => (
                 <option
-                  key={item}
-                  value={item}
+                  key={t(item)}
+                  value={t(item)}
                 >
-                  {item}
+                  {t(item)}
                 </option>
               ))}
             </select>
@@ -1066,14 +1070,12 @@ export default function CustomerManagement() {
               }
               className={input}
             >
-              <option>
-                All Status
-              </option>
+              <option value="All Status">{t("All Status")}</option>
               <option value="Active">
-                Active
+                {t("Active")}
               </option>
               <option value="Inactive">
-                Inactive
+                {t("Inactive")}
               </option>
             </select>
 
@@ -1087,7 +1089,7 @@ export default function CustomerManagement() {
               className={input}
             >
               <option value="All Sales">
-                All Sales
+                {t("All Sales")}
               </option>
 
               {salesOwners.map(
@@ -1110,7 +1112,7 @@ export default function CustomerManagement() {
               onClick={resetFilters}
             >
               <RotateCcw size={15} />
-              Reset Filters
+              {t("Reset Filters")}
             </Button>
           </div>
         </div>
@@ -1121,17 +1123,17 @@ export default function CustomerManagement() {
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h2 className="font-bold text-slate-900">
-                Customers
+                {t("Customers")}
               </h2>
 
               <p className="text-xs text-slate-500 mt-1">
-                Showing {filteredRows.length} of {rows.length} customers
+                {t("Showing")} {filteredRows.length} {t("of")} {rows.length} {t("customers")}
               </p>
             </div>
 
             {loading && (
               <div className="text-xs text-slate-500">
-                Loading...
+                {t("Loading...")}
               </div>
             )}
           </div>
@@ -1142,31 +1144,31 @@ export default function CustomerManagement() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Customer
+                    {t("Customer")}
                   </th>
 
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Company
+                    {t("Company")}
                   </th>
 
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Phone
+                    {t("Phone")}
                   </th>
 
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Sales Owner
+                    {t("Sales Owner")}
                   </th>
 
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Group
+                    {t("Group")}
                   </th>
 
                   <th className="text-left px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Status
+                    {t("Status")}
                   </th>
 
                   <th className="text-right px-5 py-3 text-[11px] font-bold text-slate-500 uppercase">
-                    Actions
+                    {t("Actions")}
                   </th>
                 </tr>
               </thead>
@@ -1178,7 +1180,7 @@ export default function CustomerManagement() {
                       colSpan="7"
                       className="px-5 py-16 text-center text-sm text-slate-500"
                     >
-                      Loading customers...
+                      {t("Loading customers...")}
                     </td>
                   </tr>
                 ) : filteredRows.length === 0 ? (
@@ -1193,11 +1195,11 @@ export default function CustomerManagement() {
                       />
 
                       <p className="mt-3 text-sm font-semibold text-slate-600">
-                        No customers found
+                        {t("No customers found")}
                       </p>
 
                       <p className="mt-1 text-xs text-slate-400">
-                        Try changing your search or filters.
+                        {t("Try changing your search or filters.")}
                       </p>
                     </td>
                   </tr>
@@ -1214,7 +1216,7 @@ export default function CustomerManagement() {
                           key={customer.id}
                           className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/70"
                         >
-                          <td className="px-5 py-4">{customer?.customerCode && customer.customerCode !== customer.customerId ? (<div data-hfl-customer-code="new" className="text-xs font-semibold text-indigo-700">New HFL: {customer.customerCode}</div>) : null}
+                          <td className="px-5 py-4">{customer?.customerCode && customer.customerCode !== customer.customerId ? (<div data-hfl-customer-code="new" className="text-xs font-semibold text-indigo-700">{t("New HFL:")} {customer.customerCode}</div>) : null}
                             <div className="flex items-center gap-3">
                               <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                                 <UserRound
@@ -1226,7 +1228,7 @@ export default function CustomerManagement() {
                                 <p className="text-sm font-semibold text-slate-900">
                                   {customer.fullName ||
                                     customer.companyName ||
-                                    'Unnamed Customer'}
+                                    t("Unnamed Customer")}
                                 </p>
 
                                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -1262,15 +1264,14 @@ export default function CustomerManagement() {
 
                               <span className="text-sm text-slate-700">
                                 {ownerName ||
-                                  'Not assigned'}
+                                  t("Not assigned")}
                               </span>
                             </div>
                           </td>
 
                           <td className="px-5 py-4">
                             <span className="inline-flex px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
-                              {customer.customerGroup ||
-                                'General'}
+                              {t(customer.customerGroup || 'General')}
                             </span>
                           </td>
 
@@ -1287,7 +1288,7 @@ export default function CustomerManagement() {
 
                               <button
                                 type="button"
-                                title="View"
+                                title={t("View")}
                                 onClick={() =>
                                   openView(
                                     customer
@@ -1302,7 +1303,7 @@ export default function CustomerManagement() {
 
                               <button
                                 type="button"
-                                title="Customer 360"
+                                title={t("Customer 360")}
                                 onClick={() =>
                                   navigate(`/customer/${encodeURIComponent(customer.id)}`)
                                 }
@@ -1313,7 +1314,7 @@ export default function CustomerManagement() {
 
                               <button
                                 type="button"
-                                title="Edit"
+                                title={t("Edit")}
                                 onClick={() =>
                                   openEdit(
                                     customer
@@ -1420,18 +1421,18 @@ export default function CustomerManagement() {
                     </Field>
                   </div>
                   <p className="mt-3 text-sm font-semibold text-blue-800">
-                    Customer ID: {form.customerIdNumber
+                    {t("Customer ID:")} {form.customerIdNumber
                       ? `${form.customerIdPrefix}${form.customerIdNumber}`
-                      : 'Enter letters or numbers'}
+                      : t("Enter letters or numbers")}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Manual ID only. Leading zeros are preserved; no automatic numbering.
+                    {t("Manual ID only. Leading zeros are preserved; no automatic numbering.")}
                   </p>
                 </div>
               ) : (
                 <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <div className="text-sm font-semibold text-slate-700">
-                    Current Customer ID: {selected.customerId || selected.customerCode || '-'}
+                    {t("Current Customer ID:")} {selected.customerId || selected.customerCode || '-'}
                   </div>
                   <label className="mt-3 flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                     <input
@@ -1439,7 +1440,7 @@ export default function CustomerManagement() {
                       checked={Boolean(form.changeCustomerId)}
                       onChange={(event) => handleChange('changeCustomerId', event.target.checked)}
                     />
-                    Change this existing Customer ID (registered prefix + letters/numbers)
+                    {t("Change this existing Customer ID (registered prefix + letters/numbers)")}
                   </label>
                   {form.changeCustomerId && (
                     <div className="mt-3">
@@ -1472,9 +1473,9 @@ export default function CustomerManagement() {
                         </Field>
                       </div>
                       <p className="mt-3 text-sm font-semibold text-blue-800">
-                        New Customer ID: {form.customerIdNumber
+                        {t("New Customer ID:")} {form.customerIdNumber
                           ? `${form.customerIdPrefix}${form.customerIdNumber}`
-                          : 'Enter letters or numbers'}
+                          : t("Enter letters or numbers")}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
                         If shipments or finance records use the old ID, saving the new ID is blocked to protect those records.
@@ -1482,7 +1483,7 @@ export default function CustomerManagement() {
                     </div>
                   )}
                   <p className="mt-2 text-xs text-slate-500">
-                    Username stays unchanged unless you edit the Username field below.
+                    {t("Username stays unchanged unless you edit the Username field below.")}
                   </p>
                 </div>
               )}
@@ -1500,7 +1501,7 @@ export default function CustomerManagement() {
                       event.target.value
                     )
                   }
-                  placeholder="Enter full name"
+                  placeholder={t("Enter full name")}
                 />
               </Field>
 
@@ -1538,14 +1539,14 @@ export default function CustomerManagement() {
                           event.target.value
                         )
                       }
-                      placeholder="At least 6 characters"
+                      placeholder={t("At least 6 characters")}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       className="mt-1 h-10 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 whitespace-nowrap"
                     >
-                      {showPassword ? 'Hide' : 'Show'}
+                      {t(showPassword ? 'Hide' : 'Show')}
                     </button>
                     <button
                       type="button"
@@ -1555,7 +1556,7 @@ export default function CustomerManagement() {
                       }}
                       className="mt-1 h-10 px-3 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 whitespace-nowrap"
                     >
-                      Generate
+                      {t("Generate")}
                     </button>
                   </div>
                   <span className="mt-1 block text-[11px] text-slate-400">
@@ -1574,7 +1575,7 @@ export default function CustomerManagement() {
                       event.target.value
                     )
                   }
-                  placeholder="Enter phone number"
+                  placeholder={t("Enter phone number")}
                 />
               </Field>
 
@@ -1617,7 +1618,7 @@ export default function CustomerManagement() {
                       event.target.value
                     )
                   }
-                  placeholder="Enter province"
+                  placeholder={t("Enter province")}
                 />
               </Field>
 
@@ -1635,19 +1636,19 @@ export default function CustomerManagement() {
                   }
                 >
                   <option value="General">
-                    General
+                    {t("General")}
                   </option>
 
                   <option value="VIP">
-                    VIP
+                    {t("VIP")}
                   </option>
 
                   <option value="Business">
-                    Business
+                    {t("Business")}
                   </option>
 
                   <option value="Wholesale">
-                    Wholesale
+                    {t("Wholesale")}
                   </option>
                 </select>
               </Field>
@@ -1670,7 +1671,7 @@ export default function CustomerManagement() {
                   }
                 >
                   <option value="">
-                    Select Sales Owner
+                    {t("Select Sales Owner")}
                   </option>
 
                   {salesOwners.map(
@@ -1687,7 +1688,7 @@ export default function CustomerManagement() {
 
                 {salesOwners.length === 0 && (
                   <span className="text-[11px] text-red-600 mt-1 block">
-                    No Sales users found in the system.
+                    {t("No Sales users found in the system.")}
                   </span>
                 )}
               </Field>
@@ -1704,11 +1705,11 @@ export default function CustomerManagement() {
                   }
                 >
                   <option value="Active">
-                    Active
+                    {t("Active")}
                   </option>
 
                   <option value="Inactive">
-                    Inactive
+                    {t("Inactive")}
                   </option>
                 </select>
               </Field>
@@ -1723,7 +1724,7 @@ export default function CustomerManagement() {
                       event.target.value
                     )
                   }
-                  placeholder="Enter address"
+                  placeholder={t("Enter address")}
                 />
               </Field>
 
@@ -1740,26 +1741,26 @@ export default function CustomerManagement() {
                       event.target.value
                     )
                   }
-                  placeholder="Additional notes..."
+                  placeholder={t("Additional notes...")}
                 />
               </Field>
             </div>
 
             <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <div className="text-xs font-semibold text-slate-600">
-                Created By
+                {t("Created By")}
               </div>
               <div className="mt-1 text-sm font-semibold text-slate-900">
-                {selected?.createdBy?.name || currentUser?.name || 'Current logged-in user'}
+                {selected?.createdBy?.name || currentUser?.name || t("Current logged-in user")}
               </div>
               <div className="mt-1 text-[11px] text-slate-500">
-                Automatically recorded from the logged-in user. This field cannot be edited.
+                {t("Automatically recorded from the logged-in user. This field cannot be edited.")}
               </div>
             </div>
 
             {errorMessage && (
               <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {errorMessage}
+                {t(errorMessage)}
               </div>
             )}
 
@@ -1768,7 +1769,7 @@ export default function CustomerManagement() {
                 onClick={closeModal}
                 disabled={saving}
               >
-                Cancel
+                {t("Cancel")}
               </Button>
 
               <Button
@@ -1778,11 +1779,7 @@ export default function CustomerManagement() {
               >
                 <Save size={16} />
 
-                {saving
-                  ? 'Saving...'
-                  : selected
-                    ? 'Update Customer'
-                    : 'Create Customer'}
+                {t(saving ? 'Saving...' : selected ? 'Update Customer' : 'Create Customer')}
               </Button>
             </div>
 
@@ -1794,7 +1791,7 @@ export default function CustomerManagement() {
       {modal === 'view' &&
         selected && (
           <Modal
-            title="Customer Details"
+            title={t("Customer Details")}
             onClose={closeModal}
           >
             <div className="p-6">
@@ -1808,7 +1805,7 @@ export default function CustomerManagement() {
                   <h3 className="text-xl font-bold text-slate-900">
                     {selected.fullName ||
                       selected.companyName ||
-                      'Unnamed Customer'}
+                      t("Unnamed Customer")}
                   </h3>
 
                   <p className="text-sm text-slate-500">
@@ -1936,12 +1933,12 @@ export default function CustomerManagement() {
 
               <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
                 <div className="text-xs font-semibold text-slate-600">
-                  Customer Ownership
+                  {t("Customer Ownership")}
                 </div>
                 <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Info
                     label="Created By"
-                    value={selected.createdBy?.name || 'Not available'}
+                    value={selected.createdBy?.name || t("Not available")}
                   />
                   <Info
                     label="Original Sales Owner (locked)"
@@ -1957,21 +1954,21 @@ export default function CustomerManagement() {
 
               <section className="mt-5 rounded-lg border border-slate-200 p-4">
                 <h4 className="font-semibold text-slate-900">
-                  Customer Edit History
+                  {t("Customer Edit History")}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500">
-                  Recent recorded changes. Private field values are not shown.
+                  {t("Recent recorded changes. Private field values are not shown.")}
                 </p>
 
                 {customerHistoryLoading ? (
-                  <p className="mt-3 text-sm text-slate-500">Loading history...</p>
+                  <p className="mt-3 text-sm text-slate-500">{t("Loading history...")}</p>
                 ) : customerHistoryError ? (
                   <p className="mt-3 text-sm text-red-600">
-                    {customerHistoryError}
+                    {t(customerHistoryError)}
                   </p>
                 ) : customerEditHistory.length === 0 ? (
                   <p className="mt-3 text-sm text-slate-500">
-                    No detailed edit history recorded yet.
+                    {t("No detailed edit history recorded yet.")}
                   </p>
                 ) : (
                   <div className="mt-3 space-y-3">
@@ -1982,7 +1979,7 @@ export default function CustomerManagement() {
                       >
                         <div className="flex flex-wrap justify-between gap-2">
                           <span className="text-sm font-semibold text-slate-800">
-                            {entry.user_name || 'System'}
+                            {entry.user_name || t("System")}
                           </span>
                           <span className="text-xs text-slate-500">
                             {entry.created_at
@@ -1994,7 +1991,7 @@ export default function CustomerManagement() {
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 }).format(new Date(entry.created_at))
-                              : 'Date unavailable'}
+                              : t("Date unavailable")}
                           </span>
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -2020,14 +2017,14 @@ export default function CustomerManagement() {
                   }
                 >
                   <Pencil size={15} />
-                  Edit
+                  {t("Edit")}
                 </Button>
 
                 <Button
                   variant="primary"
                   onClick={closeModal}
                 >
-                  Close
+                  {t("Close")}
                 </Button>
               </div>
 
@@ -2043,10 +2040,11 @@ function Info({
   label,
   value,
 }) {
+  const { t } = useLanguage();
   return (
     <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-        {label}
+        {t(label)}
       </p>
 
       <p className="text-sm font-medium text-slate-700 mt-1 break-words">
