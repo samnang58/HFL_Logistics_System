@@ -27,6 +27,17 @@ final class RestrictChinaCustomerToken
 
             if (
                 $token instanceof PersonalAccessToken &&
+                $request->path() === 'api/partner/china/customer-codes' &&
+                !($token->tokenable instanceof \App\Models\User)
+            ) {
+                return response()->json(
+                    ['message' => 'Forbidden'],
+                    403
+                )->header('Cache-Control', 'private, no-store');
+            }
+
+            if (
+                $token instanceof PersonalAccessToken &&
                 in_array(
                     'china:customers:read',
                     $token->abilities ?? [],
