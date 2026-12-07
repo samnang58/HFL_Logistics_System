@@ -114,18 +114,120 @@ class TelegramWebhookController extends Controller
             'input_field_placeholder' => 'ជ្រើសរើសមុខងារ HFL...',
         ];
 
+        $adminKeyboard = [
+            'keyboard' => [
+                [
+                    ['text' => '🔎 ស្វែងរក Tracking'],
+                    ['text' => '👤 ស្វែងរក Customer'],
+                ],
+                [
+                    ['text' => '❓ ជំនួយ Admin'],
+                    ['text' => '🔄 Main Menu'],
+                ],
+            ],
+            'resize_keyboard' => true,
+            'is_persistent' => true,
+        ];
+
+        $adminCustomerKey = 'telegram:admin_customer:' . $chatId . ':' . $telegramUserId;
+
         try {
+            if ($adminLink) {
+                $adminUser = $adminLink->user;
+
+                Cache::forget('telegram:link_customer:' . $chatId);
+
+                if (
+                    !$adminUser ||
+                    !$adminUser->is_active ||
+                    !$adminUser->hasPermission('telegram.admin_access')
+                ) {
+                    Cache::forget($adminCustomerKey);
+                    $telegram->sendMessage(
+                        $chatId,
+                        "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។",
+                        ['remove_keyboard' => true]
+                    );
+                    return response()->json(['ok' => true]);
+                }
+
+                if ($text === '🔄 Main Menu') {
+                    $command = '/start';
+                } elseif ($text === '🔎 ស្វែងរក Tracking' || $command === '/track') {
+                    $command = '/admin_track';
+                    if ($text === '🔎 ស្វែងរក Tracking') {
+                        $parts = [$command];
+                    }
+                } elseif ($text === '👤 ស្វែងរក Customer') {
+                    $command = '/admin_customer';
+                    $parts = [$command];
+                } elseif ($text === '❓ ជំនួយ Admin' || $command === '/help') {
+                    Cache::forget($adminCustomerKey);
+                    $telegram->sendMessage(
+                        $chatId,
+                        "🔐 HFL ADMIN HELP\n\n"
+                        . "/track - ស្វែងរក Tracking\n"
+                        . "/admin_track TRACKING_NUMBER\n"
+                        . "/admin_customer CUSTOMER_ID\n"
+                        . "/start - Main Menu\n\n"
+                        . "អ្នកអាចបញ្ចូល Tracking Number ដោយផ្ទាល់។",
+                        $adminKeyboard
+                    );
+                    return response()->json(['ok' => true]);
+                } elseif (
+                    !str_starts_with($text, '/') &&
+                    Cache::has($adminCustomerKey)
+                ) {
+                    $command = '/admin_customer';
+                    $parts = [$command, $text];
+                }
+            }
+
             if ($command === '/start') {
+                Cache::forget($adminCustomerKey);
                 Cache::forget($cacheKey);
 
-                if ($customerLink) {
+                if ($adminLink) {
+                    Cache::forget('telegram:link_customer:' . $chatId);
+
+                    $adminUser = $adminLink->user;
+
+                    if (
+                        !$adminUser ||
+                        !$adminUser->is_active ||
+                        !$adminUser->hasPermission('telegram.admin_access')
+                    ) {
+                        $telegram->sendMessage(
+                            $chatId,
+                            "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។"
+                        );
+                    } else {
+                        $telegram->sendMessage(
+                            $chatId,
+                            "🔐 HFL LOGISTICS — ADMIN MODE\n\n"
+                            . "សូមស្វាគមន៍មកកាន់ HFL Logistics! 📦\n"
+                            . "គឺជាប្រព័ន្ធ Telegram Bot ឆ្លាតវៃនៅកម្ពុជា 🤖\n\n"
+                            . "✅ គណនី Admin បានភ្ជាប់រួចរាល់។\n\n"
+                            . "អ្នកអាចបញ្ចូល Tracking Number ដោយផ្ទាល់។\n\n"
+                            . "Welcome to HFL Logistics Admin!\n\n"
+                            . "Your admin account is linked.\n"
+                            . "Enter a tracking number to search for shipments.",
+                            $adminKeyboard
+                        );
+                    }
+                } elseif ($customerLink) {
                     Cache::forget('telegram:link_customer:' . $chatId);
 
                     $telegram->sendMessage(
                         $chatId,
-                        "សូមស្វាគមន៍ត្រឡប់មកកាន់ HFL Smart Logistics! 📦\n\n"
-                        . "គណនី Customer ID: {$customerLink->customer_id} បានភ្ជាប់រួចហើយ។\n"
-                        . "អ្នកអាចពិនិត្យកញ្ចប់ទំនិញ ឬតាមដាន Tracking Number បាន។",
+                        "សូមស្វាគមន៍មកកាន់ HFL Logistics! 📦\n"
+                        . "គឺជាប្រព័ន្ធ Telegram Bot ឆ្លាតវៃនៅកម្ពុជា 🤖\n\n"
+                        . "✅ គណនី Customer ID: {$customerLink->customer_id} បានភ្ជាប់រួចរាល់។\n\n"
+                        . "អ្នកអាចពិនិត្យកញ្ចប់ទំនិញ និងតាមដាន Tracking Number របស់អ្នកបាន។\n\n"
+                        . "Welcome to HFL Logistics! 📦\n"
+                        . "A smart Telegram Bot system in Cambodia 🤖\n\n"
+                        . "✅ Your Customer ID: {$customerLink->customer_id} is already linked.\n\n"
+                        . "You can check your parcels and track your shipments.",
                         $keyboard
                     );
                 } else {
@@ -169,6 +271,7 @@ class TelegramWebhookController extends Controller
                     $telegram->sendMessage($chatId, $result['message']);
                 }
             } elseif ($command === '/admin_track') {
+                Cache::forget($adminCustomerKey);
                 $adminUser = $adminLink?->user;
                 $trackingNumber = trim($parts[1] ?? '');
 
@@ -181,10 +284,13 @@ class TelegramWebhookController extends Controller
                         $chatId,
                         "❌ អ្នកមិនមានសិទ្ធិប្រើ Telegram Admin Mode ទេ។"
                     );
-                } elseif (
-                    $trackingNumber === '' ||
-                    strlen($trackingNumber) > 150
-                ) {
+                } elseif ($trackingNumber === '') {
+                    $telegram->sendMessage(
+                        $chatId,
+                        "🔎 សូមបញ្ចូល Tracking Number។\nPlease enter a tracking number.",
+                        $adminKeyboard
+                    );
+                } elseif (strlen($trackingNumber) > 150) {
                     $telegram->sendMessage(
                         $chatId,
                         "សូមប្រើទម្រង់៖ /admin_track TRACKING_NUMBER"
@@ -213,8 +319,18 @@ class TelegramWebhookController extends Controller
                 } else {
                     $targetCustomerId = strtoupper(trim($parts[1] ?? ''));
 
-                    if (
-                        $targetCustomerId === '' ||
+                    if ($targetCustomerId === '') {
+                        Cache::put(
+                            $adminCustomerKey,
+                            true,
+                            now()->addMinutes(10)
+                        );
+                        $telegram->sendMessage(
+                            $chatId,
+                            "👤 សូមបញ្ចូល Customer ID។\nPlease enter a Customer ID.",
+                            $adminKeyboard
+                        );
+                    } elseif (
                         !preg_match('/^[A-Z0-9_-]{3,40}$/', $targetCustomerId)
                     ) {
                         $telegram->sendMessage(
@@ -222,6 +338,7 @@ class TelegramWebhookController extends Controller
                             "សូមប្រើទម្រង់៖ /admin_customer HFL4002"
                         );
                     } else {
+                        Cache::forget($adminCustomerKey);
                         $customer = Customer::where(
                             'customer_id',
                             $targetCustomerId
