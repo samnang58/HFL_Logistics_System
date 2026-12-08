@@ -361,6 +361,18 @@ SQL
 
             $customer->update($data);
 
+            // Revoke existing customer sessions after a password change
+            // or account deactivation. Keep ordinary profile edits intact.
+            if (
+                $customer->wasChanged('password') ||
+                (
+                    $customer->wasChanged('status') &&
+                    strcasecmp(trim((string) $customer->status), 'Active') !== 0
+                )
+            ) {
+                $customer->tokens()->delete();
+            }
+
             // Record customer changes for future YangCheng sync.
             // No external HTTP request is made here.
             if (

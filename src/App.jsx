@@ -82,7 +82,7 @@ const BUILT_ROUTES = {
   "/customer": CustomerManagement,
   "/customer/:id": Customer360,
   "/customer/sales": SalesCustomerOverview,
-  "/customer-portal": CustomerPortal,
+
   "/customer-group": CustomerGroup,
 
   "/pricing-list": PricingBillingControlCenter,
@@ -147,7 +147,7 @@ const ALL_PATHS = [
     ...Object.keys(QUICK_ACTION_ROUTES),
     ...Object.keys(BUILT_ROUTES),
 
-    "/customer-portal",
+
   ]),
 ];
 
@@ -242,6 +242,17 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
+
+        <Route
+          path="/customer-portal"
+          element={
+            <div className="min-h-screen bg-slate-50 px-4 py-6">
+              <div className="max-w-7xl mx-auto">
+                <CustomerPortal />
+              </div>
+            </div>
+          }
+        />
 
         <Route
           path="/login"

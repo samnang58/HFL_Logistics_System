@@ -31,7 +31,11 @@ class CustomerAuthController extends ApiController
             return $this->fail('Invalid credentials', [], 401);
         }
 
-        $token = $customer->createToken('hfl-customer')->plainTextToken;
+        $token = $customer->createToken(
+            'hfl-customer',
+            ['*'],
+            now()->addDays(7)
+        )->plainTextToken;
 
         return $this->ok([
             'token' => $token,
