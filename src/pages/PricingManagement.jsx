@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   Plus,
@@ -40,10 +41,11 @@ const empty = {
 const money = (n) => `${Number(n || 0).toFixed(2)}`
 
 function Field({ label, children, required = false }) {
+  const { t } = useLanguage()
   return (
     <label className="block">
       <span className="block text-xs font-medium text-slate-600 mb-1">
-        {label}
+        {t(label)}
         {required ? ' *' : ''}
       </span>
       {children}
@@ -61,24 +63,27 @@ function Input(props) {
 }
 
 function Stat({ title, value }) {
+  const { t } = useLanguage()
   return (
     <div className="bg-white border rounded-xl p-4">
-      <div className="text-xs text-slate-500">{title}</div>
+      <div className="text-xs text-slate-500">{t(title)}</div>
       <div className="text-2xl font-bold mt-1">{value}</div>
     </div>
   )
 }
 
 function Row({ label, value }) {
+  const { t } = useLanguage()
   return (
     <div className="flex justify-between gap-3">
-      <span className="text-slate-500">{label}</span>
+      <span className="text-slate-500">{t(label)}</span>
       <b>{value}</b>
     </div>
   )
 }
 
 function Modal({ editing, onClose, onSave }) {
+  const { t } = useLanguage()
   const [form, setForm] = useState(editing || empty)
 
   const set = (key, value) => {
@@ -99,17 +104,18 @@ function Modal({ editing, onClose, onSave }) {
         <div className="px-5 py-4 border-b flex justify-between items-center">
           <div>
             <h2 className="font-bold text-lg">
-              {editing ? 'Edit Pricing' : 'Add Pricing'}
+              {editing ? t("Edit Pricing") : t("Add Pricing")}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Rates are stored in Laravel/MySQL and loaded from the API.
+              {t("Rates are stored in Laravel/MySQL and loaded from the API.")}
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
+            aria-label={t("Close")}
             className="p-2 rounded-lg hover:bg-slate-100"
           >
             <X size={18} />
@@ -124,7 +130,7 @@ function Modal({ editing, onClose, onSave }) {
             <Input
               value={form.rateName}
               onChange={(e) => set('rateName', e.target.value)}
-              placeholder="China → Cambodia Land"
+              placeholder={t("China → Cambodia Land")}
               required
             />
           </Field>
@@ -137,7 +143,7 @@ function Modal({ editing, onClose, onSave }) {
             >
               {MODES.map((mode) => (
                 <option key={mode} value={mode}>
-                  {mode}
+                  {t(mode)}
                 </option>
               ))}
             </select>
@@ -160,12 +166,12 @@ function Modal({ editing, onClose, onSave }) {
               onChange={(e) => set('origin', e.target.value)}
               className="w-full h-10 border rounded-lg px-3 text-sm"
             >
-              {ORIGINS.map((origin) => <option key={origin} value={origin}>{origin}</option>)}
+              {ORIGINS.map((origin) => <option key={origin} value={origin}>{t(origin)}</option>)}
             </select>
           </Field>
 
           <Field label="Cambodia Destination" required>
-            <Input value={DESTINATION} readOnly />
+            <Input value={t(DESTINATION)} readOnly />
           </Field>
 
           <Field label="Rate Type">
@@ -231,8 +237,8 @@ function Modal({ editing, onClose, onSave }) {
               onChange={(e) => set('status', e.target.value)}
               className="w-full h-10 border rounded-lg px-3 text-sm"
             >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
+              <option value="Active">{t("Active")}</option>
+              <option value="Inactive">{t("Inactive")}</option>
             </select>
           </Field>
 
@@ -242,14 +248,14 @@ function Modal({ editing, onClose, onSave }) {
               onClick={onClose}
               className="h-10 px-4 border rounded-lg text-sm"
             >
-              Cancel
+              {t("Cancel")}
             </button>
 
             <button
               type="submit"
               className="h-10 px-5 rounded-lg bg-blue-600 text-white text-sm font-semibold"
             >
-              {editing ? 'Save Changes' : 'Create Pricing'}
+              {editing ? t("Save Changes") : t("Create Pricing")}
             </button>
           </div>
         </form>
@@ -259,6 +265,7 @@ function Modal({ editing, onClose, onSave }) {
 }
 
 export default function PricingManagement() {
+  const { t } = useLanguage()
   const [filters, setFilters] = useState({
     search: '',
     shippingMode: 'All Modes',
@@ -290,7 +297,7 @@ export default function PricingManagement() {
     setLoading(true)
     listPricing(filters)
       .then((rows) => { if (!cancelled) setPricing(rows) })
-      .catch((error) => { if (!cancelled) alert(error.message) })
+      .catch((error) => { if (!cancelled) alert(t(error.message)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [filters, refresh])
@@ -328,7 +335,7 @@ export default function PricingManagement() {
       setEditing(null)
       setRefresh((value) => value + 1)
     } catch (error) {
-      alert(error.message)
+      alert(t(error.message))
     }
   }
 
@@ -352,11 +359,11 @@ export default function PricingManagement() {
 
           <div>
             <h1 className="text-2xl font-bold">
-              HFL Pricing List
+              {t("HFL Pricing List")}
             </h1>
 
             <p className="text-sm text-slate-500">
-              Manage configurable shipping rates and calculate shipping charges
+              {t("Manage configurable shipping rates and calculate shipping charges")}
             </p>
           </div>
         </div>
@@ -369,7 +376,7 @@ export default function PricingManagement() {
           className="h-10 px-4 bg-blue-600 text-white rounded-lg text-sm font-semibold inline-flex items-center gap-2"
         >
           <Plus size={16} />
-          Add Pricing
+          {t("Add Pricing")}
         </button>
       </div>
 
@@ -401,7 +408,7 @@ export default function PricingManagement() {
 
         <label className="flex-1 min-w-[230px]">
           <span className="block text-xs font-medium mb-1">
-            Search
+            {t("Search")}
           </span>
 
           <div className="h-10 border rounded-lg flex items-center px-3 gap-2">
@@ -418,7 +425,7 @@ export default function PricingManagement() {
                   search: e.target.value,
                 }))
               }
-              placeholder="Rate name, route, mode..."
+              placeholder={t("Rate name, route, mode...")}
               className="outline-none flex-1 text-sm"
             />
           </div>
@@ -426,7 +433,7 @@ export default function PricingManagement() {
 
         <label>
           <span className="block text-xs font-medium mb-1">
-            Shipping Mode
+            {t("Shipping Mode")}
           </span>
 
           <select
@@ -439,17 +446,17 @@ export default function PricingManagement() {
             }
             className="h-10 border rounded-lg px-3 text-sm"
           >
-            <option>All Modes</option>
+            <option value="All Modes">{t("All Modes")}</option>
 
             {MODES.map((mode) => (
-              <option key={mode}>{mode}</option>
+              <option key={mode} value={mode}>{t(mode)}</option>
             ))}
           </select>
         </label>
 
         <label>
           <span className="block text-xs font-medium mb-1">
-            Status
+            {t("Status")}
           </span>
 
           <select
@@ -462,9 +469,9 @@ export default function PricingManagement() {
             }
             className="h-10 border rounded-lg px-3 text-sm"
           >
-            <option>All Status</option>
-            <option>Active</option>
-            <option>Inactive</option>
+            <option value="All Status">{t("All Status")}</option>
+            <option value="Active">{t("Active")}</option>
+            <option value="Inactive">{t("Inactive")}</option>
           </select>
         </label>
 
@@ -473,7 +480,7 @@ export default function PricingManagement() {
           className="h-10 px-3 border rounded-lg text-sm inline-flex items-center gap-2"
         >
           <RotateCcw size={15} />
-          Reset
+          {t("Reset")}
         </button>
       </div>
 
@@ -482,11 +489,11 @@ export default function PricingManagement() {
 
         <div className="px-4 py-3 border-b">
           <h3 className="font-bold">
-            Pricing Rules
+            {t("Pricing Rules")}
           </h3>
 
           <p className="text-xs text-slate-400">
-            {pricing.length} records
+            {pricing.length} {t("records")}
           </p>
         </div>
 
@@ -513,7 +520,7 @@ export default function PricingManagement() {
                     key={header}
                     className="text-left px-3 py-3 whitespace-nowrap"
                   >
-                    {header}
+                    {t(header)}
                   </th>
                 ))}
               </tr>
@@ -534,15 +541,15 @@ export default function PricingManagement() {
                   </td>
 
                   <td className="px-3">
-                    {p.shippingMode}
+                    {t(p.shippingMode)}
                   </td>
 
                   <td className="px-3">
-                    {p.origin}
+                    {t(p.origin)}
                   </td>
 
                   <td className="px-3">
-                    {p.destination}
+                    {t(p.destination)}
                   </td>
 
                   <td className="px-3">
@@ -573,7 +580,7 @@ export default function PricingManagement() {
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {p.status}
+                      {t(p.status)}
                     </span>
                   </td>
 
@@ -581,6 +588,8 @@ export default function PricingManagement() {
                     <div className="flex gap-3">
 
                       <button
+                        aria-label={t("Edit")}
+                        title={t("Edit")}
                         onClick={() => {
                           setEditing(p)
                           setModal(true)
@@ -591,8 +600,10 @@ export default function PricingManagement() {
                       </button>
 
                       <button
+                        aria-label={t("Delete")}
+                        title={t("Delete")}
                         onClick={() => {
-                          if (confirm('Pricing deletion is disabled. Set the rate to Inactive instead.')) {}
+                          if (confirm(t("Pricing deletion is disabled. Set the rate to Inactive instead."))) {}
                         }}
                         className="p-1"
                       >
@@ -612,7 +623,7 @@ export default function PricingManagement() {
 
         {!pricing.length && (
           <div className="p-10 text-center text-slate-500">
-            No pricing rules found.
+            {t("No pricing rules found.")}
           </div>
         )}
       </div>
@@ -628,11 +639,11 @@ export default function PricingManagement() {
 
           <div>
             <h2 className="font-bold">
-              Shipping Cost Calculator
+              {t("Shipping Cost Calculator")}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Uses the active pricing rule for the selected route and mode.
+              {t("Uses the active pricing rule for the selected route and mode.")}
             </p>
           </div>
         </div>
@@ -653,7 +664,7 @@ export default function PricingManagement() {
                 className="w-full h-10 border rounded-lg px-3 text-sm"
               >
                 {MODES.map((mode) => (
-                  <option key={mode}>{mode}</option>
+                  <option key={mode} value={mode}>{t(mode)}</option>
                 ))}
               </select>
             </Field>
@@ -793,13 +804,13 @@ export default function PricingManagement() {
           <div className="rounded-xl bg-slate-50 p-5">
 
             <div className="text-xs text-slate-500">
-              Selected Pricing
+              {t("Selected Pricing")}
             </div>
 
             <div className="font-bold mt-1">
               {selected
                 ? selected.rateName
-                : 'No active pricing found'}
+                : t("No active pricing found")}
             </div>
 
             {selected && (
@@ -840,7 +851,7 @@ export default function PricingManagement() {
               />
 
               <div className="pt-3 border-t flex justify-between font-bold text-lg">
-                <span>Grand Total</span>
+                <span>{t("Grand Total")}</span>
 
                 <span className="text-blue-600">
                   {quote.currency} {money(quote.grandTotal)}

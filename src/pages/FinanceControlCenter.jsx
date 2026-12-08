@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -61,11 +62,12 @@ const isVoid = (x) =>
   );
 
 function Card({ title, value, icon, sub }) {
+  const { t } = useLanguage();
   return (
     <div className="bg-white border rounded-2xl p-4">
       <div className="flex items-center justify-between">
         <div className="text-xs text-slate-500">
-          {title}
+          {t(title)}
         </div>
 
         <div className="text-slate-400">
@@ -87,11 +89,12 @@ function Card({ title, value, icon, sub }) {
 }
 
 function Section({ title, children, action }) {
+  const { t } = useLanguage();
   return (
     <section className="bg-white border rounded-2xl overflow-hidden">
       <div className="p-4 border-b flex items-center justify-between gap-3">
         <h2 className="font-bold">
-          {title}
+          {t(title)}
         </h2>
 
         {action}
@@ -107,6 +110,7 @@ function Section({ title, children, action }) {
 // ============================================================
 
 function PaymentModal({ invoice, onClose, onDone }) {
+  const { t } = useLanguage();
   const [amount, setAmount] = useState(
     invoice.outstanding
   );
@@ -162,13 +166,13 @@ function PaymentModal({ invoice, onClose, onDone }) {
         className="bg-white rounded-2xl p-5 w-full max-w-md"
       >
         <h2 className="text-lg font-bold">
-          Receive Payment
+          {t("Receive Payment")}
         </h2>
 
         <p className="text-sm text-slate-500 mt-1">
           {invoice.invoiceNo}
           {' · '}
-          Outstanding {money(invoice.outstanding)}
+          {t("Outstanding")} {money(invoice.outstanding)}
         </p>
 
         <input
@@ -195,20 +199,20 @@ function PaymentModal({ invoice, onClose, onDone }) {
             'ACLEDA',
             'Other',
           ].map((m) => (
-            <option key={m}>{m}</option>
+            <option key={m} value={m}>{t(m)}</option>
           ))}
         </select>
 
         <input
           value={reference}
           onChange={(e) => setReference(e.target.value)}
-          placeholder="Transaction reference"
+          placeholder={t("Transaction reference")}
           className="w-full h-11 border rounded-lg px-3 mt-3"
         />
 
         {error && (
           <p className="mt-3 text-sm text-red-600">
-            {error}
+            {t(error)}
           </p>
         )}
 
@@ -219,7 +223,7 @@ function PaymentModal({ invoice, onClose, onDone }) {
             onClick={onClose}
             className="px-4 h-10 border rounded-lg"
           >
-            Cancel
+            {t("Cancel")}
           </button>
 
           <button
@@ -228,8 +232,8 @@ function PaymentModal({ invoice, onClose, onDone }) {
             className="px-5 h-10 bg-blue-600 text-white rounded-lg font-semibold disabled:opacity-50"
           >
             {loading
-              ? 'Saving...'
-              : 'Confirm Payment'}
+              ? t("Saving...")
+              : t("Confirm Payment")}
           </button>
         </div>
       </form>
@@ -242,6 +246,7 @@ function PaymentModal({ invoice, onClose, onDone }) {
 // ============================================================
 
 function CustomerPaymentTracking() {
+  const { t } = useLanguage();
   const statuses = [
     'All',
     'Unpaid',
@@ -418,7 +423,7 @@ function CustomerPaymentTracking() {
       }
 
       if (!allRows.length) {
-        alert('No matching invoices to export.');
+        alert(t("No matching invoices to export."));
         return;
       }
 
@@ -435,7 +440,7 @@ function CustomerPaymentTracking() {
         'Outstanding (USD)',
         'Due Date',
         'Payment Status',
-      ];
+      ].map((header) => t(header));
 
       const excelRows = allRows.map((row) => [
         row.invoice_no || '',
@@ -479,25 +484,25 @@ function CustomerPaymentTracking() {
 
       const summaryRows = [
         [
-          'HFL LOGISTICS - CUSTOMER PAYMENT TRACKING',
+          t("HFL LOGISTICS - CUSTOMER PAYMENT TRACKING"),
         ],
-        ['Payment Status Filter', status],
-        ['Search', searchTerm || 'All'],
+        [t("Payment Status Filter"), status],
+        [t("Search"), searchTerm || 'All'],
         [
-          'Export Date',
+          t("Export Date"),
           new Date().toLocaleDateString(),
         ],
-        ['Total Invoices', allRows.length],
+        [t("Total Invoices"), allRows.length],
         [
-          'Total Invoiced (USD)',
+          t("Total Invoiced (USD)"),
           Number(totalInvoiced.toFixed(2)),
         ],
         [
-          'Total Paid (USD)',
+          t("Total Paid (USD)"),
           Number(totalPaid.toFixed(2)),
         ],
         [
-          'Total Outstanding (USD)',
+          t("Total Outstanding (USD)"),
           Number(totalOutstanding.toFixed(2)),
         ],
       ];
@@ -548,8 +553,8 @@ function CustomerPaymentTracking() {
             <Download size={16} />
 
             {exporting
-              ? 'Exporting Excel...'
-              : 'Download Excel'}
+              ? t("Exporting Excel...")
+              : t("Download Excel")}
           </button>
 
           <button
@@ -566,7 +571,7 @@ function CustomerPaymentTracking() {
                 busy ? 'animate-spin' : ''
               }
             />
-            Refresh
+            {t("Refresh")}
           </button>
         </div>
       }
@@ -586,7 +591,7 @@ function CustomerPaymentTracking() {
                   : 'bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
-              {value}
+              {t(value)}
             </button>
           ))}
         </div>
@@ -606,7 +611,7 @@ function CustomerPaymentTracking() {
               onChange={(e) =>
                 setSearchInput(e.target.value)
               }
-              placeholder="Invoice No. / Customer ID / Customer Name"
+              placeholder={t("Invoice No. / Customer ID / Customer Name")}
               className="w-full h-10 pl-9 pr-3 border rounded-lg text-sm"
             />
           </div>
@@ -615,7 +620,7 @@ function CustomerPaymentTracking() {
             type="submit"
             className="px-5 h-10 bg-blue-600 text-white rounded-lg text-sm font-semibold"
           >
-            Search
+            {t("Search")}
           </button>
 
           <button
@@ -628,24 +633,23 @@ function CustomerPaymentTracking() {
             }}
             className="px-4 h-10 border rounded-lg text-sm"
           >
-            Clear
+            {t("Clear")}
           </button>
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm text-slate-500">
-            Total matching invoices: {pagination.total}
+            {t("Total matching invoices")}: {pagination.total}
           </div>
 
           <div className="text-xs text-slate-400">
-            Excel exports all matching invoices
-            across all pages.
+            {t("Excel exports all matching invoices across all pages.")}
           </div>
         </div>
 
         {error && (
           <div className="border border-red-200 bg-red-50 text-red-700 p-3 rounded-lg text-sm">
-            {error}
+            {t(error)}
           </div>
         )}
       </div>
@@ -671,7 +675,7 @@ function CustomerPaymentTracking() {
                   key={header}
                   className="p-3 text-left text-xs font-semibold whitespace-nowrap"
                 >
-                  {header}
+                  {t(header)}
                 </th>
               ))}
             </tr>
@@ -733,7 +737,7 @@ function CustomerPaymentTracking() {
                   <span
                     className={`inline-block px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${statusClass(row.payment_status)}`}
                   >
-                    {row.payment_status || '—'}
+                    {t(row.payment_status || '—')}
                   </span>
                 </td>
               </tr>
@@ -745,7 +749,7 @@ function CustomerPaymentTracking() {
                   colSpan={11}
                   className="p-8 text-center text-slate-500"
                 >
-                  No matching invoices found.
+                  {t("No matching invoices found.")}
                 </td>
               </tr>
             )}
@@ -756,7 +760,7 @@ function CustomerPaymentTracking() {
                   colSpan={11}
                   className="p-8 text-center text-slate-500"
                 >
-                  Loading payment tracking...
+                  {t("Loading payment tracking...")}
                 </td>
               </tr>
             )}
@@ -766,8 +770,7 @@ function CustomerPaymentTracking() {
 
       <div className="p-4 border-t flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-slate-500">
-          Page {pagination.current_page} of{' '}
-          {pagination.last_page}
+          {t("Page {current} of {total}").replace("{current}", String(pagination.current_page)).replace("{total}", String(pagination.last_page))}
         </div>
 
         <div className="flex gap-2">
@@ -779,7 +782,7 @@ function CustomerPaymentTracking() {
             }
             className="px-4 py-2 border rounded-lg text-sm disabled:opacity-40"
           >
-            Previous
+            {t("Previous")}
           </button>
 
           <button
@@ -793,7 +796,7 @@ function CustomerPaymentTracking() {
             }
             className="px-4 py-2 border rounded-lg text-sm disabled:opacity-40"
           >
-            Next
+            {t("Next")}
           </button>
         </div>
       </div>
@@ -806,6 +809,7 @@ function CustomerPaymentTracking() {
 // ============================================================
 
 export default function FinanceControlCenter() {
+  const { t } = useLanguage();
   const [tab, setTab] = useState('overview');
 
   const [invoices, setInvoices] = useState([]);
@@ -847,7 +851,7 @@ export default function FinanceControlCenter() {
       setPayments(arr(p));
       setExpenses(arr(e));
     } catch (err) {
-      alert(err.message);
+      alert(t(err.message));
     } finally {
       setLoading(false);
     }
@@ -889,7 +893,7 @@ export default function FinanceControlCenter() {
       const no =
         p.receipt_no ||
         p.payment_no ||
-        `Payment ${p.id}`;
+        `${t("Payment")} ${p.id}`;
 
       const w = window.open(
         '',
@@ -898,7 +902,7 @@ export default function FinanceControlCenter() {
       );
 
       if (!w) {
-        alert('Please allow pop-ups.');
+        alert(t("Please allow pop-ups."));
         return;
       }
 
@@ -926,7 +930,7 @@ export default function FinanceControlCenter() {
           'Customer',
           inv.customer_name || p.customer_id,
         ],
-        ['Method', p.method],
+        ['Method', t(p.method)],
         [
           'Paid At',
           formatHflDateTime(
@@ -968,14 +972,14 @@ export default function FinanceControlCenter() {
 
           <body>
             <h1>HFL LOGISTICS</h1>
-            <h2>PAYMENT RECEIPT</h2>
+            <h2>${escapeHtml(t("PAYMENT RECEIPT"))}</h2>
 
             <table>
               ${receiptRows
                 .map(
                   ([label, value]) => `
                     <tr>
-                      <td>${escapeHtml(label)}</td>
+                      <td>${escapeHtml(t(label))}</td>
                       <td class="r">${escapeHtml(value)}</td>
                     </tr>
                   `
@@ -983,7 +987,7 @@ export default function FinanceControlCenter() {
                 .join('')}
             </table>
 
-            <p>Thank you for your payment.</p>
+            <p>${escapeHtml(t("Thank you for your payment."))}</p>
           </body>
         </html>
       `);
@@ -992,7 +996,7 @@ export default function FinanceControlCenter() {
       w.focus();
       w.print();
     } catch (err) {
-      alert(err.message);
+      alert(t(err.message));
     }
   };
 
@@ -1010,7 +1014,7 @@ export default function FinanceControlCenter() {
         response?.data ?? response
       );
     } catch (err) {
-      alert(err.message);
+      alert(t(err.message));
     }
   };
 
@@ -1039,12 +1043,11 @@ export default function FinanceControlCenter() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">
-            Finance Control Center
+            {t("Finance Control Center")}
           </h1>
 
           <p className="text-sm text-slate-500">
-            Invoice → Payment → Receipt → Income →
-            Expenses → Outstanding → Statement → Net Profit
+            {t("Invoice → Payment → Receipt → Income → Expenses → Outstanding → Statement → Net Profit")}
           </p>
         </div>
 
@@ -1060,7 +1063,7 @@ export default function FinanceControlCenter() {
               loading ? 'animate-spin' : ''
             }
           />
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
 
@@ -1130,7 +1133,7 @@ export default function FinanceControlCenter() {
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -1155,9 +1158,9 @@ export default function FinanceControlCenter() {
                     </div>
 
                     <div className="text-xs text-slate-500">
-                      Invoice #{p.invoice_id}
+                      {t("Invoice")} #{p.invoice_id}
                       {' · '}
-                      {p.method}
+                      {t(p.method)}
                     </div>
                   </div>
 
@@ -1174,7 +1177,7 @@ export default function FinanceControlCenter() {
                       className="text-xs text-blue-600 inline-flex gap-1 items-center"
                     >
                       <Printer size={13} />
-                      Receipt
+                      {t("Receipt")}
                     </button>
                   </div>
                 </div>
@@ -1182,7 +1185,7 @@ export default function FinanceControlCenter() {
 
               {!payments.length && (
                 <div className="p-5 text-sm text-slate-500">
-                  No payments yet.
+                  {t("No payments yet.")}
                 </div>
               )}
             </div>
@@ -1221,7 +1224,7 @@ export default function FinanceControlCenter() {
 
               {!expenses.length && (
                 <div className="p-5 text-sm text-slate-500">
-                  No expenses yet.
+                  {t("No expenses yet.")}
                 </div>
               )}
             </div>
@@ -1248,7 +1251,7 @@ export default function FinanceControlCenter() {
                 onChange={(e) =>
                   setSearch(e.target.value)
                 }
-                placeholder="Invoice / Customer ID / Name"
+                placeholder={t("Invoice / Customer ID / Name")}
                 className="h-9 border rounded-lg pl-9 pr-3 text-sm"
               />
             </div>
@@ -1271,7 +1274,7 @@ export default function FinanceControlCenter() {
                       key={header}
                       className="p-3 text-left text-xs"
                     >
-                      {header}
+                      {t(header)}
                     </th>
                   ))}
                 </tr>
@@ -1308,7 +1311,7 @@ export default function FinanceControlCenter() {
                     </td>
 
                     <td className="p-3">
-                      {i.status}
+                      {t(i.status)}
                     </td>
 
                     <td className="p-3">
@@ -1323,7 +1326,7 @@ export default function FinanceControlCenter() {
                           }
                           className="px-3 py-1 border rounded-lg text-xs disabled:opacity-40"
                         >
-                          Receive Payment
+                          {t("Receive Payment")}
                         </button>
 
                         <button
@@ -1335,7 +1338,7 @@ export default function FinanceControlCenter() {
                           }
                           className="p-1 text-blue-600"
                         >
-                          <FileText size={17} />
+                          <FileText size={17} aria-label={t("Customer Statement")} />
                         </button>
                       </div>
                     </td>
@@ -1348,7 +1351,7 @@ export default function FinanceControlCenter() {
                       colSpan={7}
                       className="p-8 text-center text-slate-500"
                     >
-                      No invoices found.
+                      {t("No invoices found.")}
                     </td>
                   </tr>
                 )}
@@ -1382,7 +1385,7 @@ export default function FinanceControlCenter() {
                       key={header}
                       className="p-3 text-left text-xs"
                     >
-                      {header}
+                      {t(header)}
                     </th>
                   ))}
                 </tr>
@@ -1415,7 +1418,7 @@ export default function FinanceControlCenter() {
                     </td>
 
                     <td className="p-3">
-                      {p.method}
+                      {t(p.method)}
                     </td>
 
                     <td className="p-3">
@@ -1433,7 +1436,7 @@ export default function FinanceControlCenter() {
                         className="inline-flex items-center gap-1 text-blue-600"
                       >
                         <Printer size={15} />
-                        Print
+                        {t("Print")}
                       </button>
                     </td>
                   </tr>
@@ -1445,7 +1448,7 @@ export default function FinanceControlCenter() {
                       colSpan={8}
                       className="p-8 text-center text-slate-500"
                     >
-                      No payments found.
+                      {t("No payments found.")}
                     </td>
                   </tr>
                 )}
@@ -1483,7 +1486,7 @@ export default function FinanceControlCenter() {
               onChange={(e) =>
                 setSearch(e.target.value)
               }
-              placeholder="Enter Customer ID"
+              placeholder={t("Enter Customer ID")}
               className="flex-1 h-10 border rounded-lg px-3"
             />
 
@@ -1495,7 +1498,7 @@ export default function FinanceControlCenter() {
               disabled={!search.trim()}
               className="px-5 h-10 bg-blue-600 text-white rounded-lg disabled:opacity-40"
             >
-              Open Statement
+              {t("Open Statement")}
             </button>
           </div>
 
@@ -1525,7 +1528,7 @@ export default function FinanceControlCenter() {
               </div>
 
               <div className="font-bold mb-2">
-                Transactions · {statement.customer_id}
+                {t("Transactions")} · {statement.customer_id}
               </div>
 
               <div className="divide-y">
@@ -1559,7 +1562,7 @@ export default function FinanceControlCenter() {
                       className="py-3 flex justify-between"
                     >
                       <div>
-                        <b>{x._type}</b>
+                        <b>{t(x._type)}</b>
 
                         <div className="text-xs text-slate-500">
                           {x.invoice_no ||

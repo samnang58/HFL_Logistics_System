@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -186,6 +187,7 @@ function ExpenseEditor({
   onClose,
   onSaved,
 }) {
+  const { t: translate } = useLanguage();
   const [form, setForm] = useState(
     () => createForm(record)
   );
@@ -303,12 +305,12 @@ function ExpenseEditor({
           <div>
             <h2 className="text-lg font-bold">
               {record?.id
-                ? 'Edit Expense'
-                : 'Record Daily Expense'}
+                ? translate("Edit Expense")
+                : translate("Record Daily Expense")}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Everyday company spending · New records use USD
+              {translate("Everyday company spending · New records use USD")}
             </p>
           </div>
 
@@ -316,7 +318,7 @@ function ExpenseEditor({
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
+            aria-label={translate("Close")}
           >
             <X size={20} />
           </button>
@@ -325,7 +327,7 @@ function ExpenseEditor({
         {/* FORM FIELDS */}
         <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
           <label className="text-xs font-semibold">
-            Expense Type
+            {translate("Expense Type")}
 
             <select
               className={input}
@@ -342,15 +344,15 @@ function ExpenseEditor({
               }}
             >
               {Object.keys(CATEGORIES).map(t => (
-                <option key={t}>
-                  {t}
+                <option key={t} value={t}>
+                  {translate(t)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="text-xs font-semibold">
-            Category
+            {translate("Category")}
 
             <select
               className={input}
@@ -373,12 +375,12 @@ function ExpenseEditor({
                   key={c}
                   value={c}
                 >
-                  {c}
+                  {translate(c)}
                 </option>
               ))}
 
               <option value="__custom">
-                Custom category / ផ្សេងទៀត...
+                {translate("Custom category...")}
               </option>
             </select>
 
@@ -387,7 +389,7 @@ function ExpenseEditor({
                 required
                 className={input}
                 maxLength={100}
-                placeholder="Type your category"
+                placeholder={translate("Type your category")}
                 value={form.category}
                 onChange={e =>
                   set('category', e.target.value)
@@ -397,7 +399,7 @@ function ExpenseEditor({
           </label>
 
           <label className="text-xs font-semibold md:col-span-2">
-            Expense Description / ឈ្មោះចំណាយ *
+            {translate("Expense Description")} *
 
             <input
               required
@@ -407,12 +409,12 @@ function ExpenseEditor({
               onChange={e =>
                 set('description', e.target.value)
               }
-              placeholder="e.g. Petrol for company vehicle, electricity, staff lunch"
+              placeholder={translate("e.g. Petrol for company vehicle, electricity, staff lunch")}
             />
           </label>
 
           <label className="text-xs font-semibold">
-            Amount ({form.currency}) *
+            {translate("Amount")} ({form.currency}) *
 
             <input
               required
@@ -428,7 +430,7 @@ function ExpenseEditor({
           </label>
 
           <label className="text-xs font-semibold">
-            Expense Date *
+            {translate("Expense Date")} *
 
             <input
               required
@@ -442,7 +444,7 @@ function ExpenseEditor({
           </label>
 
           <label className="text-xs font-semibold">
-            Paid To / Supplier
+            {translate("Paid To / Supplier")}
 
             <input
               className={input}
@@ -451,12 +453,12 @@ function ExpenseEditor({
               onChange={e =>
                 set('vendor', e.target.value)
               }
-              placeholder="Shop, driver or employee"
+              placeholder={translate("Shop, driver or employee")}
             />
           </label>
 
           <label className="text-xs font-semibold">
-            Payment Status
+            {translate("Payment Status")}
 
             <select
               className={input}
@@ -466,11 +468,11 @@ function ExpenseEditor({
               }
             >
               <option value="Paid">
-                Paid
+                {translate("Paid")}
               </option>
 
               <option value="Pending">
-                Pending
+                {translate("Pending")}
               </option>
             </select>
           </label>
@@ -478,7 +480,7 @@ function ExpenseEditor({
           {form.status === 'Paid' && (
             <>
               <label className="text-xs font-semibold">
-                Payment Method
+                {translate("Payment Method")}
 
                 <select
                   className={input}
@@ -491,15 +493,15 @@ function ExpenseEditor({
                   }
                 >
                   {METHODS.map(m => (
-                    <option key={m}>
-                      {m}
+                    <option key={m} value={m}>
+                      {translate(m)}
                     </option>
                   ))}
                 </select>
               </label>
 
               <label className="text-xs font-semibold">
-                Payment Reference
+                {translate("Payment Reference")}
 
                 <input
                   className={input}
@@ -511,14 +513,14 @@ function ExpenseEditor({
                       e.target.value
                     )
                   }
-                  placeholder="ABA transaction / bank transfer"
+                  placeholder={translate("ABA transaction / bank transfer")}
                 />
               </label>
             </>
           )}
 
           <label className="text-xs font-semibold">
-            Receipt / Document No.
+            {translate("Receipt / Document No.")}
 
             <input
               className={input}
@@ -527,12 +529,12 @@ function ExpenseEditor({
               onChange={e =>
                 set('reference', e.target.value)
               }
-              placeholder="Receipt number, if available"
+              placeholder={translate("Receipt number, if available")}
             />
           </label>
 
           <label className="text-xs font-semibold">
-            Shipment No. (optional)
+            {translate("Shipment No. (optional)")}
 
             <input
               className={input}
@@ -543,12 +545,12 @@ function ExpenseEditor({
                   e.target.value
                 )
               }
-              placeholder="Shipment ID or HFL shipment number"
+              placeholder={translate("Shipment ID or HFL shipment number")}
             />
           </label>
 
           <label className="text-xs font-semibold">
-            Container No. (optional)
+            {translate("Container No. (optional)")}
 
             <input
               className={input}
@@ -559,12 +561,12 @@ function ExpenseEditor({
                   e.target.value
                 )
               }
-              placeholder="Container ID or container number"
+              placeholder={translate("Container ID or container number")}
             />
           </label>
 
           <label className="text-xs font-semibold">
-            Package Tracking (optional)
+            {translate("Package Tracking (optional)")}
 
             <input
               className={input}
@@ -575,12 +577,12 @@ function ExpenseEditor({
                   e.target.value
                 )
               }
-              placeholder="Package ID or tracking code"
+              placeholder={translate("Package ID or tracking code")}
             />
           </label>
 
           <label className="text-xs font-semibold md:col-span-2">
-            Notes
+            {translate("Notes")}
 
             <textarea
               rows={3}
@@ -596,7 +598,7 @@ function ExpenseEditor({
 
         {error && (
           <div className="mx-5 mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {error}
+            {translate(error)}
           </div>
         )}
 
@@ -608,7 +610,7 @@ function ExpenseEditor({
             onClick={onClose}
             className="h-10 rounded-lg border px-4"
           >
-            Cancel
+            {translate("Cancel")}
           </button>
 
           <button
@@ -617,10 +619,10 @@ function ExpenseEditor({
             className="h-10 rounded-lg bg-blue-600 px-5 font-semibold text-white disabled:opacity-50"
           >
             {saving
-              ? 'Saving...'
+              ? translate("Saving...")
               : record?.id
-                ? 'Save Changes'
-                : 'Save Expense'}
+                ? translate("Save Changes")
+                : translate("Save Expense")}
           </button>
         </div>
       </form>
@@ -635,6 +637,7 @@ function ExpenseEditor({
 export default function DailyExpenseRegister({
   onChanged,
 }) {
+  const { t: translate } = useLanguage();
   const [from, setFrom] = useState(startMonth);
   const [to, setTo] = useState(localToday);
 
@@ -900,8 +903,8 @@ export default function DailyExpenseRegister({
 
   async function cancelExpense(row) {
     const reason = window.prompt(
-      `Reason for cancelling ${row.expense_no}? ` +
-      '(at least 5 characters)'
+      translate("Reason for cancelling {number}? (at least 5 characters)")
+        .replace("{number}", () => String(row.expense_no))
     );
 
     if (reason === null) {
@@ -982,7 +985,7 @@ export default function DailyExpenseRegister({
                 'Container',
                 'Package',
                 'Notes',
-              ],
+              ].map(label => translate(label)),
 
               ...filtered.map(row => [
                 row.expense_no,
@@ -1010,51 +1013,51 @@ export default function DailyExpenseRegister({
 
             rows: [
               [
-                'HFL Logistics - Daily Expense Register',
+                translate("HFL Logistics - Daily Expense Register"),
               ],
 
               [
-                'From',
+                translate("From"),
                 from || 'All',
               ],
 
               [
-                'To',
+                translate("To"),
                 to || 'All',
               ],
 
               [
-                'Filter - Type',
+                translate("Filter - Type"),
                 type,
               ],
 
               [
-                'Filter - Status',
+                translate("Filter - Status"),
                 status,
               ],
 
               [
-                'Search',
+                translate("Search"),
                 query || 'All',
               ],
 
               [
-                'Records',
+                translate("Records"),
                 filtered.length,
               ],
 
               [
-                'Paid USD',
+                translate("Paid USD"),
                 sum(paid),
               ],
 
               [
-                'Pending USD',
+                translate("Pending USD"),
                 sum(pending),
               ],
 
               [
-                'Today Paid USD (within date filter)',
+                translate("Today Paid USD (within date filter)"),
                 todayPaid,
               ],
             ],
@@ -1079,14 +1082,11 @@ export default function DailyExpenseRegister({
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-lg font-bold">
-              Daily Expense Register /
-              បញ្ជីចំណាយប្រចាំថ្ងៃ
+              {translate("Daily Expense Register")}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Fuel, staff meals, rent, electricity,
-              salaries, freight, delivery,
-              warehouse costs and more
+              {translate("Fuel, staff meals, rent, electricity, salaries, freight, delivery, warehouse costs and more")}
             </p>
           </div>
 
@@ -1098,7 +1098,7 @@ export default function DailyExpenseRegister({
               className="inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm disabled:opacity-50"
             >
               <RefreshCw size={15} />
-              Refresh
+              {translate("Refresh")}
             </button>
 
             <button
@@ -1110,8 +1110,8 @@ export default function DailyExpenseRegister({
               <Download size={15} />
 
               {exporting
-                ? 'Exporting...'
-                : 'Download Excel'}
+                ? translate("Exporting...")
+                : translate("Download Excel")}
             </button>
 
             <button
@@ -1120,7 +1120,7 @@ export default function DailyExpenseRegister({
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white"
             >
               <Plus size={16} />
-              Record Expense
+              {translate("Record Expense")}
             </button>
           </div>
         </div>
@@ -1155,7 +1155,7 @@ export default function DailyExpenseRegister({
             className="rounded-xl border bg-white p-4"
           >
             <div className="flex justify-between text-xs text-slate-500">
-              <span>{label}</span>
+              <span>{translate(label)}</span>
               <Icon size={16} />
             </div>
 
@@ -1170,7 +1170,7 @@ export default function DailyExpenseRegister({
       <div className="rounded-2xl border bg-white p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
           <label className="text-xs font-semibold">
-            From Date
+            {translate("From Date")}
 
             <input
               type="date"
@@ -1183,7 +1183,7 @@ export default function DailyExpenseRegister({
           </label>
 
           <label className="text-xs font-semibold">
-            To Date
+            {translate("To Date")}
 
             <input
               type="date"
@@ -1196,7 +1196,7 @@ export default function DailyExpenseRegister({
           </label>
 
           <label className="text-xs font-semibold">
-            Type
+            {translate("Type")}
 
             <select
               className="mt-1 h-10 w-full rounded-lg border px-3"
@@ -1205,18 +1205,18 @@ export default function DailyExpenseRegister({
                 setType(e.target.value)
               }
             >
-              <option>All</option>
+              <option value="All">{translate("All")}</option>
 
               {Object.keys(CATEGORIES).map(t => (
-                <option key={t}>
-                  {t}
+                <option key={t} value={t}>
+                  {translate(t)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="text-xs font-semibold">
-            Status
+            {translate("Status")}
 
             <select
               className="mt-1 h-10 w-full rounded-lg border px-3"
@@ -1231,15 +1231,15 @@ export default function DailyExpenseRegister({
                 'Pending',
                 'Cancelled',
               ].map(s => (
-                <option key={s}>
-                  {s}
+                <option key={s} value={s}>
+                  {translate(s)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="text-xs font-semibold">
-            Search Expense
+            {translate("Search Expense")}
 
             <div className="relative mt-1">
               <Search
@@ -1252,7 +1252,7 @@ export default function DailyExpenseRegister({
                 onChange={e =>
                   setQuery(e.target.value)
                 }
-                placeholder="Description / Vendor / No."
+                placeholder={translate("Description / Vendor / No.")}
                 className="h-10 w-full rounded-lg border pl-9 pr-3 text-sm"
               />
             </div>
@@ -1261,8 +1261,7 @@ export default function DailyExpenseRegister({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
-            Default: current month.
-            Totals include USD only and exclude cancelled expenses.
+            {translate("Default: current month. Totals include USD only and exclude cancelled expenses.")}
           </span>
 
           <button
@@ -1276,7 +1275,7 @@ export default function DailyExpenseRegister({
             }}
             className="rounded-lg border px-3 py-1.5 font-semibold"
           >
-            All Dates / Reset Filters
+            {translate("All Dates / Reset Filters")}
           </button>
         </div>
       </div>
@@ -1285,8 +1284,7 @@ export default function DailyExpenseRegister({
       {!!byCategory.length && (
         <div className="rounded-xl border bg-white p-4">
           <h3 className="mb-3 text-sm font-bold">
-            Expenses by Category
-            (USD, excluding Cancelled)
+            {translate("Expenses by Category (USD, excluding Cancelled)")}
           </h3>
 
           <div className="flex flex-wrap gap-2">
@@ -1295,7 +1293,7 @@ export default function DailyExpenseRegister({
                 key={name}
                 className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold"
               >
-                {name}: {money(amount)}
+                {translate(name)}: {money(amount)}
               </span>
             ))}
           </div>
@@ -1307,16 +1305,14 @@ export default function DailyExpenseRegister({
         row => currencyOf(row) !== 'USD'
       ) && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-          Non-USD expenses are shown but not included
-          in USD totals. No exchange-rate conversion
-          is applied.
+          {translate("Non-USD expenses are shown but not included in USD totals. No exchange-rate conversion is applied.")}
         </div>
       )}
 
       {/* ERRORS */}
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+          {translate(error)}
         </div>
       )}
 
@@ -1324,13 +1320,13 @@ export default function DailyExpenseRegister({
       <div className="overflow-hidden rounded-2xl border bg-white">
         <div className="flex items-center justify-between border-b p-4">
           <h3 className="font-bold">
-            All Daily Expenses
+            {translate("All Daily Expenses")}
           </h3>
 
           <span className="text-xs text-slate-500">
             {busy
-              ? 'Loading...'
-              : `${filtered.length} records`}
+              ? translate("Loading...")
+              : translate("{count} records").replace("{count}", String(filtered.length))}
           </span>
         </div>
 
@@ -1352,7 +1348,7 @@ export default function DailyExpenseRegister({
                     key={h}
                     className="whitespace-nowrap p-3 text-left"
                   >
-                    {h}
+                    {translate(h)}
                   </th>
                 ))}
               </tr>
@@ -1374,11 +1370,11 @@ export default function DailyExpenseRegister({
 
                   <td className="p-3">
                     <div className="font-semibold">
-                      {row.category}
+                      {translate(row.category)}
                     </div>
 
                     <div className="text-xs text-slate-400">
-                      {row.expense_type}
+                      {translate(row.expense_type)}
                     </div>
                   </td>
 
@@ -1414,13 +1410,13 @@ export default function DailyExpenseRegister({
                             : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {row.status}
+                      {translate(row.status)}
                     </span>
                   </td>
 
                   <td className="p-3 text-xs">
                     <div>
-                      {row.payment_method || '—'}
+                      {translate(row.payment_method || '—')}
                     </div>
 
                     <div className="text-slate-500">
@@ -1437,7 +1433,7 @@ export default function DailyExpenseRegister({
                           {/* EDIT */}
                           <button
                             type="button"
-                            title="Edit"
+                            title={translate("Edit")}
                             disabled={actionBusy}
                             onClick={() =>
                               setEditor(row)
@@ -1451,7 +1447,7 @@ export default function DailyExpenseRegister({
                           {row.status === 'Pending' && (
                             <button
                               type="button"
-                              title="Mark paid"
+                              title={translate("Mark paid")}
                               disabled={actionBusy}
                               onClick={() =>
                                 setEditor({
@@ -1468,7 +1464,7 @@ export default function DailyExpenseRegister({
                           {/* CANCEL */}
                           <button
                             type="button"
-                            title="Cancel expense"
+                            title={translate("Cancel expense")}
                             disabled={actionBusy}
                             onClick={() =>
                               cancelExpense(row)
@@ -1491,8 +1487,8 @@ export default function DailyExpenseRegister({
                     className="p-10 text-center text-slate-500"
                   >
                     {busy
-                      ? 'Loading expense records...'
-                      : 'No expenses for this selection.'}
+                      ? translate("Loading expense records...")
+                      : translate("No expenses for this selection.")}
                   </td>
                 </tr>
               )}
@@ -1503,7 +1499,7 @@ export default function DailyExpenseRegister({
         {/* PAGINATION */}
         <div className="flex items-center justify-between border-t p-4 text-xs text-slate-500">
           <span>
-            Page {page} of {pages}
+            {translate("Page {current} of {total}").replace("{current}", String(page)).replace("{total}", String(pages))}
           </span>
 
           <div className="flex gap-2">
@@ -1515,7 +1511,7 @@ export default function DailyExpenseRegister({
               }
               className="rounded-lg border px-3 py-2 disabled:opacity-40"
             >
-              Previous
+              {translate("Previous")}
             </button>
 
             <button
@@ -1526,7 +1522,7 @@ export default function DailyExpenseRegister({
               }
               className="rounded-lg border px-3 py-2 disabled:opacity-40"
             >
-              Next
+              {translate("Next")}
             </button>
           </div>
         </div>

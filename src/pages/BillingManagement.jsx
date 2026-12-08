@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -130,11 +131,12 @@ const escapeHtml = (value) =>
 // ============================================================
 
 function Stat({ icon, title, value }) {
+  const { t } = useLanguage();
   return (
     <div className="bg-white border rounded-xl p-4">
       <div className="flex items-center gap-2 text-slate-500 text-xs">
         {icon}
-        {title}
+        {t(title)}
       </div>
 
       <div className="text-2xl font-bold mt-2">
@@ -145,10 +147,11 @@ function Stat({ icon, title, value }) {
 }
 
 function Section({ title, children }) {
+  const { t } = useLanguage();
   return (
     <section className="bg-white border rounded-xl overflow-hidden">
       <div className="p-4 border-b">
-        <h2 className="font-bold">{title}</h2>
+        <h2 className="font-bold">{t(title)}</h2>
       </div>
 
       {children}
@@ -157,6 +160,7 @@ function Section({ title, children }) {
 }
 
 function Table({ headers, rows }) {
+  const { t } = useLanguage();
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -167,7 +171,7 @@ function Table({ headers, rows }) {
                 key={header}
                 className="text-left p-3 text-xs whitespace-nowrap"
               >
-                {header}
+                {t(header)}
               </th>
             ))}
           </tr>
@@ -182,7 +186,7 @@ function Table({ headers, rows }) {
                 colSpan={headers.length}
                 className="p-10 text-center text-slate-500"
               >
-                No records yet.
+                {t("No records yet.")}
               </td>
             </tr>
           )}
@@ -202,6 +206,7 @@ function Modal({
   onSave,
   invoice = false,
 }) {
+  const { t } = useLanguage();
   const [saving, setSaving] = useState(false);
 
   const [f, setF] = useState({
@@ -245,12 +250,11 @@ function Modal({
         <div className="flex justify-between items-center mb-4">
           <div>
             <h2 className="text-lg font-bold">
-              {title}
+              {t(title)}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Billing record with database-backed
-              payment balance tracking.
+              {t("Billing record with database-backed payment balance tracking.")}
             </p>
           </div>
 
@@ -266,7 +270,7 @@ function Modal({
         <div className="grid md:grid-cols-2 gap-4">
           <label>
             <span className="text-xs">
-              Customer Name *
+              {t("Customer Name *")}
             </span>
 
             <input
@@ -281,7 +285,7 @@ function Modal({
 
           <label>
             <span className="text-xs">
-              Customer ID *
+              {t("Customer ID *")}
             </span>
 
             <input
@@ -297,7 +301,7 @@ function Modal({
 
           <label className="md:col-span-2">
             <span className="text-xs">
-              Description
+              {t("Description")}
             </span>
 
             <input
@@ -311,7 +315,7 @@ function Modal({
 
           <label>
             <span className="text-xs">
-              Amount *
+              {t("Amount *")}
             </span>
 
             <input
@@ -329,7 +333,7 @@ function Modal({
 
           <label>
             <span className="text-xs">
-              Discount
+              {t("Discount")}
             </span>
 
             <input
@@ -346,7 +350,7 @@ function Modal({
 
           <label>
             <span className="text-xs">
-              Tax
+              {t("Tax")}
             </span>
 
             <input
@@ -369,7 +373,7 @@ function Modal({
             onClick={onClose}
             className="px-4 h-10 border rounded-lg"
           >
-            Cancel
+            {t("Cancel")}
           </button>
 
           <button
@@ -378,10 +382,10 @@ function Modal({
             className="px-5 h-10 bg-blue-600 text-white rounded-lg font-semibold disabled:opacity-50"
           >
             {saving
-              ? 'Saving...'
+              ? t("Saving...")
               : invoice
-                ? 'Create Invoice'
-                : 'Create Quotation'}
+                ? t("Create Invoice")
+                : t("Create Quotation")}
           </button>
         </div>
       </form>
@@ -398,6 +402,7 @@ function PaymentModal({
   onClose,
   onDone,
 }) {
+  const { t } = useLanguage();
   const [amount, setAmount] = useState(
     String(invoice.outstanding)
   );
@@ -454,13 +459,13 @@ function PaymentModal({
         <div className="flex justify-between items-start">
           <div>
             <h2 className="font-bold text-lg">
-              Receive Payment
+              {t("Receive Payment")}
             </h2>
 
             <p className="text-sm text-slate-500 mt-1">
               {invoice.invoiceNo}
               {' · '}
-              Outstanding {money(invoice.outstanding)}
+              {t("Outstanding")} {money(invoice.outstanding)}
             </p>
           </div>
 
@@ -474,7 +479,7 @@ function PaymentModal({
         </div>
 
         <label className="block mt-4 text-xs">
-          Amount
+          {t("Amount")}
 
           <input
             required
@@ -492,7 +497,7 @@ function PaymentModal({
         </label>
 
         <label className="block mt-3 text-xs">
-          Payment Method
+          {t("Payment Method")}
 
           <select
             value={method}
@@ -501,16 +506,16 @@ function PaymentModal({
             }
             className="w-full h-11 border rounded-lg px-3 mt-1"
           >
-            <option>Cash</option>
-            <option>Bank Transfer</option>
+            <option value="Cash">{t("Cash")}</option>
+            <option value="Bank Transfer">{t("Bank Transfer")}</option>
             <option>ABA</option>
             <option>ACLEDA</option>
-            <option>Other</option>
+            <option value="Other">{t("Other")}</option>
           </select>
         </label>
 
         <label className="block mt-3 text-xs">
-          Reference
+          {t("Reference")}
 
           <input
             value={reference}
@@ -518,13 +523,13 @@ function PaymentModal({
               setReference(e.target.value)
             }
             className="w-full h-11 border rounded-lg px-3 mt-1"
-            placeholder="Transaction / receipt reference"
+            placeholder={t("Transaction / receipt reference")}
           />
         </label>
 
         {error && (
           <div className="mt-3 text-sm text-red-600">
-            {error}
+            {t(error)}
           </div>
         )}
 
@@ -535,7 +540,7 @@ function PaymentModal({
             onClick={onClose}
             className="px-4 h-10 border rounded-lg"
           >
-            Cancel
+            {t("Cancel")}
           </button>
 
           <button
@@ -544,8 +549,8 @@ function PaymentModal({
             className="px-5 h-10 bg-blue-600 text-white rounded-lg font-semibold disabled:opacity-50"
           >
             {loading
-              ? 'Saving...'
-              : 'Save Payment'}
+              ? t("Saving...")
+              : t("Save Payment")}
           </button>
         </div>
       </form>
@@ -561,6 +566,7 @@ function StatementModal({
   invoice,
   onClose,
 }) {
+  const { t } = useLanguage();
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -623,7 +629,7 @@ function StatementModal({
     );
 
     if (!popup) {
-      alert('Please allow pop-ups to print the receipt.');
+      alert(t("Please allow pop-ups to print the receipt."));
       return;
     }
 
@@ -632,7 +638,7 @@ function StatementModal({
       <html>
         <head>
           <meta charset="utf-8">
-          <title>Receipt ${escapeHtml(paymentNo)}</title>
+          <title>${escapeHtml(t("Receipt"))} ${escapeHtml(paymentNo)}</title>
           <style>
             body {
               font-family: Arial, sans-serif;
@@ -662,47 +668,47 @@ function StatementModal({
         <body>
           <div class="header">
             <h1>HFL LOGISTICS</h1>
-            <h2>PAYMENT RECEIPT</h2>
+            <h2>${escapeHtml(t("PAYMENT RECEIPT"))}</h2>
           </div>
 
           <table>
             <tr>
-              <td><b>Receipt No.</b></td>
+              <td><b>${escapeHtml(t("Receipt No."))}</b></td>
               <td class="right">${escapeHtml(paymentNo)}</td>
             </tr>
             <tr>
-              <td><b>Invoice No.</b></td>
+              <td><b>${escapeHtml(t("Invoice No."))}</b></td>
               <td class="right">${escapeHtml(invoice.invoiceNo)}</td>
             </tr>
             <tr>
-              <td><b>Customer</b></td>
+              <td><b>${escapeHtml(t("Customer"))}</b></td>
               <td class="right">${escapeHtml(invoice.customerName)}</td>
             </tr>
             <tr>
-              <td><b>Customer ID</b></td>
+              <td><b>${escapeHtml(t("Customer ID"))}</b></td>
               <td class="right">${escapeHtml(invoice.customerId)}</td>
             </tr>
             <tr>
-              <td><b>Payment Method</b></td>
-              <td class="right">${escapeHtml(method)}</td>
+              <td><b>${escapeHtml(t("Payment Method"))}</b></td>
+              <td class="right">${escapeHtml(t(method))}</td>
             </tr>
             <tr>
-              <td><b>Paid At</b></td>
+              <td><b>${escapeHtml(t("Paid At"))}</b></td>
               <td class="right">
                 ${escapeHtml(formatHflDateTime(paidAt))}
               </td>
             </tr>
             <tr>
-              <td class="total">Amount Received</td>
+              <td class="total">${escapeHtml(t("Amount Received"))}</td>
               <td class="right total">${money(amount)}</td>
             </tr>
           </table>
 
-          <p><b>Invoice Total:</b> ${money(invoice.grandTotal)}</p>
-          <p><b>Total Paid:</b> ${money(invoice.paidAmount)}</p>
-          <p><b>Outstanding:</b> ${money(invoice.outstanding)}</p>
+          <p><b>${escapeHtml(t("Invoice Total"))}:</b> ${money(invoice.grandTotal)}</p>
+          <p><b>${escapeHtml(t("Total Paid"))}:</b> ${money(invoice.paidAmount)}</p>
+          <p><b>${escapeHtml(t("Outstanding"))}:</b> ${money(invoice.outstanding)}</p>
 
-          <p>Thank you for your payment.</p>
+          <p>${escapeHtml(t("Thank you for your payment."))}</p>
         </body>
       </html>
     `);
@@ -718,7 +724,7 @@ function StatementModal({
         <div className="flex justify-between">
           <div>
             <h2 className="text-lg font-bold">
-              Customer Statement
+              {t("Customer Statement")}
             </h2>
 
             <p className="text-sm text-slate-500">
@@ -754,18 +760,18 @@ function StatementModal({
         </div>
 
         <h3 className="font-bold mb-2">
-          Payment History
+          {t("Payment History")}
         </h3>
 
         {error && (
           <p className="text-sm text-red-600 mb-3">
-            {error}
+            {t(error)}
           </p>
         )}
 
         {loading ? (
           <p className="text-sm text-slate-500 py-6 text-center">
-            Loading payment history...
+            {t("Loading payment history...")}
           </p>
         ) : payments.length ? (
           <div className="overflow-x-auto">
@@ -783,7 +789,7 @@ function StatementModal({
                       key={header}
                       className="p-3 text-left text-xs"
                     >
-                      {header}
+                      {t(header)}
                     </th>
                   ))}
                 </tr>
@@ -815,7 +821,7 @@ function StatementModal({
                     </td>
 
                     <td className="p-3">
-                      {payment.method}
+                      {t(payment.method)}
                     </td>
 
                     <td className="p-3">
@@ -825,7 +831,7 @@ function StatementModal({
                           printReceipt(payment)
                         }
                         className="p-1 text-slate-600"
-                        title="Print Receipt"
+                        title={t("Print Receipt")}
                       >
                         <Printer size={17} />
                       </button>
@@ -837,7 +843,7 @@ function StatementModal({
           </div>
         ) : (
           <p className="text-sm text-slate-500 py-6 text-center">
-            No payment history.
+            {t("No payment history.")}
           </p>
         )}
 
@@ -848,7 +854,7 @@ function StatementModal({
             className="px-4 h-10 border rounded-lg inline-flex gap-2 items-center"
           >
             <Printer size={16} />
-            Print Statement
+            {t("Print Statement")}
           </button>
 
           <button
@@ -856,7 +862,7 @@ function StatementModal({
             onClick={onClose}
             className="px-4 h-10 bg-blue-600 text-white rounded-lg"
           >
-            Close
+            {t("Close")}
           </button>
         </div>
       </div>
@@ -877,6 +883,7 @@ function VoidBillModal({
   onClose,
   onConfirm,
 }) {
+  const { t } = useLanguage();
   return (
     <div className="fixed inset-0 z-[100] bg-slate-900/50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-5">
@@ -891,11 +898,11 @@ function VoidBillModal({
 
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Delete Bill
+                {t("Delete Bill")}
               </h2>
 
               <p className="text-xs text-slate-500">
-                Cancel incorrect invoice (Void)
+                {t("Cancel incorrect invoice (Void)")}
               </p>
             </div>
           </div>
@@ -913,7 +920,7 @@ function VoidBillModal({
         <div className="mt-5 rounded-xl bg-slate-50 border p-4 space-y-2 text-sm">
           <div className="flex justify-between gap-3">
             <span className="text-slate-500">
-              Invoice No.
+              {t("Invoice No.")}
             </span>
 
             <b className="break-all text-right">
@@ -923,7 +930,7 @@ function VoidBillModal({
 
           <div className="flex justify-between gap-3">
             <span className="text-slate-500">
-              Customer
+              {t("Customer")}
             </span>
 
             <b className="text-right">
@@ -933,7 +940,7 @@ function VoidBillModal({
 
           <div className="flex justify-between gap-3">
             <span className="text-slate-500">
-              Total
+              {t("Total")}
             </span>
 
             <b>{money(invoice.grandTotal)}</b>
@@ -941,16 +948,16 @@ function VoidBillModal({
 
           <div className="flex justify-between gap-3">
             <span className="text-slate-500">
-              Status
+              {t("Status")}
             </span>
 
-            <b>{invoice.status || '—'}</b>
+            <b>{t(invoice.status || '—')}</b>
           </div>
         </div>
 
         <label className="block mt-5">
           <span className="text-sm font-semibold">
-            Reason for deleting this bill *
+            {t("Reason for deleting this bill *")}
           </span>
 
           <textarea
@@ -960,18 +967,18 @@ function VoidBillModal({
             }
             rows={4}
             maxLength={1000}
-            placeholder="Example: Wrong rate, missing fee, incorrect CBM, duplicate bill..."
+            placeholder={t("Example: Wrong rate, missing fee, incorrect CBM, duplicate bill...")}
             className="w-full mt-2 border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-red-100 resize-y"
           />
 
           <p className="mt-1 text-xs text-slate-500">
-            Minimum 5 characters.
+            {t("Minimum 5 characters.")}
           </p>
         </label>
 
         {error && (
           <div className="mt-3 rounded-lg bg-red-50 border border-red-100 p-3 text-sm text-red-700">
-            {error}
+            {t(error)}
           </div>
         )}
 
@@ -982,10 +989,7 @@ function VoidBillModal({
           />
 
           <p className="text-xs text-amber-800">
-            The old bill will be marked VOID and removed
-            from the normal invoice list. Its invoice
-            number and accounting history will be kept.
-            This does not permanently delete database data.
+            {t("The old bill will be marked VOID and removed from the normal invoice list. Its invoice number and accounting history will be kept. This does not permanently delete database data.")}
           </p>
         </div>
 
@@ -996,7 +1000,7 @@ function VoidBillModal({
             disabled={saving}
             className="flex-1 h-10 border rounded-lg text-sm font-semibold disabled:opacity-40"
           >
-            Keep Bill
+            {t("Keep Bill")}
           </button>
 
           <button
@@ -1011,8 +1015,8 @@ function VoidBillModal({
             <Trash2 size={15} />
 
             {saving
-              ? 'Deleting...'
-              : 'Confirm Delete'}
+              ? t("Deleting...")
+              : t("Confirm Delete")}
           </button>
         </div>
       </div>
@@ -1027,6 +1031,7 @@ function VoidBillModal({
 export default function BillingManagement({
   view = 'all',
 }) {
+  const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -1085,9 +1090,7 @@ export default function BillingManagement({
         getArray(quotationResult).map(normalizeQuotation)
       );
     } catch (error) {
-      alert(
-        getErrorMessage(error, 'Unable to load billing data.')
-      );
+      alert(t(getErrorMessage(error, 'Unable to load billing data.')));
     } finally {
       setLoading(false);
     }
@@ -1193,12 +1196,10 @@ export default function BillingManagement({
       setModal(null);
       await load();
     } catch (error) {
-      alert(
-        getErrorMessage(
+      alert(t(getErrorMessage(
           error,
           'Unable to create billing record.'
-        )
-      );
+        )));
     }
   };
 
@@ -1232,12 +1233,10 @@ export default function BillingManagement({
       setCombineIds([]);
 
       if (!rows.length) {
-        alert(`No package found for "${query}".`);
+        alert(t('No package found for "{query}".').replace("{query}", () => query));
       }
     } catch (error) {
-      alert(
-        getErrorMessage(error, 'Unable to search packages.')
-      );
+      alert(t(getErrorMessage(error, 'Unable to search packages.')));
     } finally {
       setSearchingPackages(false);
     }
@@ -1268,7 +1267,7 @@ export default function BillingManagement({
 
   const generateFromSelectedPackage = async () => {
     if (!selectedPackage) {
-      alert('Please search and select a package first.');
+      alert(t("Please search and select a package first."));
       return;
     }
 
@@ -1293,9 +1292,7 @@ export default function BillingManagement({
       )
     ) {
       alert(
-        `This package is "${selectedPackage.status || 'Unknown'}". ` +
-        'Receive it at Cambodia Warehouse and complete ' +
-        'measurement before opening a bill.'
+        t('This package is "{status}".').replace("{status}", () => t(selectedPackage.status || "Unknown")) + " " + t("Receive it at Cambodia Warehouse and complete measurement before opening a bill.")
       );
 
       return;
@@ -1310,7 +1307,7 @@ export default function BillingManagement({
     ).trim();
 
     if (!id) {
-      alert('Selected package has no valid ID.');
+      alert(t("Selected package has no valid ID."));
       return;
     }
 
@@ -1344,17 +1341,15 @@ export default function BillingManagement({
       } else {
         alert(
           invoiceNo
-            ? `Invoice ${invoiceNo} created.`
-            : 'Invoice created successfully.'
+            ? t("Invoice {number} created.").replace("{number}", () => invoiceNo)
+            : t("Invoice created successfully.")
         );
       }
     } catch (error) {
-      alert(
-        getErrorMessage(
+      alert(t(getErrorMessage(
           error,
           'Unable to generate invoice.'
-        )
-      );
+        )));
     } finally {
       setGenerating(false);
     }
@@ -1390,14 +1385,12 @@ export default function BillingManagement({
     );
 
     if (chosen.length < 2) {
-      alert('Select at least 2 packages.');
+      alert(t("Select at least 2 packages."));
       return;
     }
 
     if (customers.size > 1) {
-      alert(
-        'All selected packages must belong to the same customer.'
-      );
+      alert(t("All selected packages must belong to the same customer."));
       return;
     }
 
@@ -1407,9 +1400,7 @@ export default function BillingManagement({
     );
 
     if (alreadyBilled) {
-      alert(
-        'One of the selected packages already has an invoice.'
-      );
+      alert(t("One of the selected packages already has an invoice."));
       return;
     }
 
@@ -1418,9 +1409,7 @@ export default function BillingManagement({
     );
 
     if (notReady) {
-      alert(
-        'One of the selected packages is not ready for billing.'
-      );
+      alert(t("One of the selected packages is not ready for billing."));
       return;
     }
 
@@ -1456,12 +1445,10 @@ export default function BillingManagement({
         );
       }
     } catch (error) {
-      alert(
-        getErrorMessage(
+      alert(t(getErrorMessage(
           error,
           'Unable to create combined invoice.'
-        )
-      );
+        )));
     } finally {
       setGenerating(false);
     }
@@ -1475,7 +1462,7 @@ export default function BillingManagement({
     if (!invoice?.id) return;
 
     if (isVoidedInvoice(invoice)) {
-      alert('A voided bill cannot be edited.');
+      alert(t("A voided bill cannot be edited."));
       return;
     }
 
@@ -1493,14 +1480,13 @@ export default function BillingManagement({
     if (!invoice?.id) return;
 
     if (isVoidedInvoice(invoice)) {
-      alert('This invoice is already void.');
+      alert(t("This invoice is already void."));
       return;
     }
 
     if (invoiceHasPayment(invoice)) {
       alert(
-        'This invoice has payment history. ' +
-        'Please resolve the payment with Finance before voiding.'
+        t("This invoice has payment history. Please resolve the payment with Finance before voiding.")
       );
       return;
     }
@@ -1617,8 +1603,7 @@ export default function BillingManagement({
       }
 
       alert(
-        'Bill voided successfully. ' +
-        'The incorrect invoice is removed from the normal list.'
+        t("Bill voided successfully. The incorrect invoice is removed from the normal list.")
       );
     } catch (error) {
       setVoidError(
@@ -1649,9 +1634,7 @@ export default function BillingManagement({
     );
 
     if (!popup) {
-      alert(
-        'Please allow pop-ups to print the invoice.'
-      );
+      alert(t("Please allow pop-ups to print the invoice."));
     }
   };
 
@@ -1666,15 +1649,14 @@ export default function BillingManagement({
         <div>
           <h1 className="text-2xl font-bold">
             {view === 'quotation'
-              ? 'Quotations'
+              ? t("Quotations")
               : view === 'invoice'
-                ? 'Sales Invoices'
-                : 'Billing & Payments'}
+                ? t("Sales Invoices")
+                : t("Billing & Payments")}
           </h1>
 
           <p className="text-sm text-slate-500">
-            Customer → Invoice → Payment →
-            Outstanding → Receipt
+            {t("Customer → Invoice → Payment → Outstanding → Receipt")}
           </p>
         </div>
 
@@ -1690,7 +1672,7 @@ export default function BillingManagement({
               loading ? 'animate-spin' : ''
             }
           />
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
 
@@ -1726,16 +1708,16 @@ export default function BillingManagement({
         <section className="rounded-xl border border-blue-200 bg-blue-50 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-              Package linked from Cambodia Warehouse
+              {t("Package linked from Cambodia Warehouse")}
             </div>
 
             <div className="mt-1 text-sm font-bold text-slate-900">
-              Package ID: {linkedPackage}
+              {t("Package ID")}: {linkedPackage}
             </div>
 
             {linkedInvoiceId ? (
               <div className="text-xs text-emerald-700 font-semibold mt-1">
-                Existing invoice linked:{' '}
+                {t("Existing invoice linked")}:{" "}
                 {invoices.find(
                   (invoice) =>
                     String(invoice.id) ===
@@ -1744,9 +1726,7 @@ export default function BillingManagement({
               </div>
             ) : (
               <div className="text-xs text-slate-500 mt-1">
-                No active invoice is linked.
-                Create a new bill when the package
-                is ready for billing.
+                {t("No active invoice is linked. Create a new bill when the package is ready for billing.")}
               </div>
             )}
           </div>
@@ -1762,7 +1742,7 @@ export default function BillingManagement({
               className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold inline-flex items-center gap-2"
             >
               <ExternalLink size={15} />
-              Open Bill
+              {t("Open Bill")}
             </button>
           )}
         </section>
@@ -1781,13 +1761,11 @@ export default function BillingManagement({
 
           <div>
             <h2 className="font-bold">
-              Find Package / Open Bill
+              {t("Find Package / Open Bill")}
             </h2>
 
             <p className="text-xs text-slate-500">
-              Search a package. Once it reaches Cambodia
-              Warehouse and measurement is complete,
-              open its bill and enter the current logistics rate.
+              {t("Search a package. Once it reaches Cambodia Warehouse and measurement is complete, open its bill and enter the current logistics rate.")}
             </p>
           </div>
         </div>
@@ -1809,7 +1787,7 @@ export default function BillingManagement({
                   searchPackagesForBilling();
                 }
               }}
-              placeholder="Search Package ID / HFL Package / Tracking Number..."
+              placeholder={t("Search Package ID / HFL Package / Tracking Number...")}
               className="w-full h-11 border rounded-lg pl-10 pr-3"
             />
           </div>
@@ -1823,8 +1801,8 @@ export default function BillingManagement({
             <Search size={16} />
 
             {searchingPackages
-              ? 'Searching...'
-              : 'Search'}
+              ? t("Searching...")
+              : t("Search")}
           </button>
         </div>
 
@@ -1832,7 +1810,7 @@ export default function BillingManagement({
         {packageResults.length > 0 && (
           <div className="mt-4 border rounded-xl overflow-hidden">
             <div className="px-4 py-3 bg-slate-50 border-b text-xs font-semibold text-slate-600">
-              SEARCH RESULTS ({packageResults.length})
+              {t("SEARCH RESULTS")} ({packageResults.length})
             </div>
 
             <div className="divide-y">
@@ -1874,7 +1852,7 @@ export default function BillingManagement({
                       </div>
 
                       <div className="text-xs text-slate-500 mt-1">
-                        Tracking:{' '}
+                        {t("Tracking")}:{" "}
 
                         <span className="font-medium text-slate-700">
                           {pkg.trackingNumber ||
@@ -1884,7 +1862,7 @@ export default function BillingManagement({
 
                         <span className="mx-2">•</span>
 
-                        Customer:{' '}
+                        {t("Customer")}:{" "}
 
                         <span className="font-medium text-slate-700">
                           {pkg.customerName ||
@@ -1894,14 +1872,14 @@ export default function BillingManagement({
                       </div>
 
                       <div className="text-xs text-slate-500 mt-1">
-                        CBM:{' '}
+                        {t("CBM")}:{" "}
                         {Number(
                           pkg.totalCbm || 0
                         ).toFixed(4)}
 
                         <span className="mx-2">•</span>
 
-                        Status: {pkg.status || '—'}
+                        {t("Status")}: {t(pkg.status || "—")}
                       </div>
                     </button>
 
@@ -1917,7 +1895,7 @@ export default function BillingManagement({
                               toggleCombine(pkg)
                             }
                           />
-                          One bill
+                          {t("One bill")}
                         </label>
                       )}
 
@@ -1931,7 +1909,7 @@ export default function BillingManagement({
                             className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold inline-flex items-center gap-2"
                           >
                             <Pencil size={15} />
-                            Edit Bill
+                            {t("Edit Bill")}
                           </button>
 
                           <button
@@ -1942,13 +1920,13 @@ export default function BillingManagement({
                             disabled={invoiceHasPayment(existing)}
                             title={
                               invoiceHasPayment(existing)
-                                ? 'This bill has payment history'
-                                : 'Delete incorrect bill'
+                                ? t("This bill has payment history")
+                                : t("Delete incorrect bill")
                             }
                             className="h-10 px-3 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-40"
                           >
                             <Trash2 size={15} />
-                            Delete
+                            {t("Delete")}
                           </button>
                         </>
                       ) : isBillable ? (
@@ -1977,12 +1955,10 @@ export default function BillingManagement({
                                 );
                               }
                             } catch (error) {
-                              alert(
-                                getErrorMessage(
+                              alert(t(getErrorMessage(
                                   error,
                                   'Unable to create invoice.'
-                                )
-                              );
+                                )));
                             } finally {
                               setGenerating(false);
                             }
@@ -1990,12 +1966,12 @@ export default function BillingManagement({
                           className="h-10 px-4 rounded-lg bg-amber-500 text-white text-sm font-semibold disabled:opacity-50"
                         >
                           {generating
-                            ? 'Creating...'
-                            : 'Create Bill'}
+                            ? t("Creating...")
+                            : t("Create Bill")}
                         </button>
                       ) : (
                         <span className="text-xs text-slate-400">
-                          Not ready for billing
+                          {t("Not ready for billing")}
                         </span>
                       )}
                     </div>
@@ -2011,18 +1987,17 @@ export default function BillingManagement({
           <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col md:flex-row md:items-end justify-between gap-3">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wide text-amber-700">
-                One Bill for {combineIds.length} packages
+                {t("One Bill for {count} packages").replace("{count}", String(combineIds.length))}
               </div>
 
               <div className="text-xs text-slate-600 mt-1">
-                Each tracking is priced with its own rate
-                (origin / GC-SC). Delivery fee is charged once.
+                {t("Each tracking is priced with its own rate (origin / GC-SC). Delivery fee is charged once.")}
               </div>
             </div>
 
             <div className="flex items-end gap-2">
               <label className="text-xs font-semibold text-slate-600">
-                Delivery fee (once)
+                {t("Delivery fee (once)")}
 
                 <input
                   type="number"
@@ -2032,7 +2007,7 @@ export default function BillingManagement({
                   onChange={(e) =>
                     setCombineDelivery(e.target.value)
                   }
-                  placeholder="default"
+                  placeholder={t("default")}
                   className="mt-1 block h-10 w-32 rounded-lg border px-3 text-sm"
                 />
               </label>
@@ -2044,8 +2019,8 @@ export default function BillingManagement({
                 className="h-10 px-5 rounded-lg bg-amber-500 text-white font-semibold disabled:opacity-50"
               >
                 {generating
-                  ? 'Creating...'
-                  : `Create ONE Bill (${combineIds.length})`}
+                  ? t("Creating...")
+                  : `${t("Create ONE Bill")} (${combineIds.length})`}
               </button>
             </div>
           </div>
@@ -2056,7 +2031,7 @@ export default function BillingManagement({
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-                Selected Package
+                {t("Selected Package")}
               </div>
 
               <div className="mt-1 font-bold text-slate-900">
@@ -2066,7 +2041,7 @@ export default function BillingManagement({
               </div>
 
               <div className="text-xs text-slate-600 mt-1">
-                Tracking:{' '}
+                {t("Tracking")}:{" "}
                 {selectedPackage.trackingNumber ||
                   selectedPackage.chinaWaybillNumber ||
                   '—'}
@@ -2089,7 +2064,7 @@ export default function BillingManagement({
                 className="h-10 px-5 rounded-lg bg-blue-600 text-white font-semibold inline-flex items-center gap-2"
               >
                 <Pencil size={15} />
-                Edit Bill
+                {t("Edit Bill")}
               </button>
             ) : BILLABLE_STATUSES.includes(
                 selectedPackage.status
@@ -2101,18 +2076,16 @@ export default function BillingManagement({
                 className="h-10 px-5 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50"
               >
                 {generating
-                  ? 'Creating Invoice...'
-                  : 'Create Invoice'}
+                  ? t("Creating Invoice...")
+                  : t("Create Invoice")}
               </button>
             ) : (
               <div className="flex flex-col md:items-end gap-2">
                 <div className="text-xs font-semibold text-amber-700">
-                  Status:{' '}
-                  {selectedPackage.status || 'Unknown'}
+                  {t("Status")}:{" "}
+                  {t(selectedPackage.status || 'Unknown')}
                   {' — '}
-                  Cannot be billed yet.
-                  Receive it at Cambodia Warehouse
-                  and complete measurement first.
+                  {t("Cannot be billed yet. Receive it at Cambodia Warehouse and complete measurement first.")}
                 </div>
 
                 <button
@@ -2122,7 +2095,7 @@ export default function BillingManagement({
                   }
                   className="h-10 px-5 rounded-lg bg-amber-500 text-white font-semibold"
                 >
-                  Go to Cambodia Warehouse
+                  {t("Go to Cambodia Warehouse")}
                 </button>
               </div>
             )}
@@ -2145,7 +2118,7 @@ export default function BillingManagement({
               className="h-10 px-4 bg-blue-600 text-white rounded-lg font-semibold inline-flex gap-2 items-center"
             >
               <Plus size={16} />
-              New Quotation
+              {t("New Quotation")}
             </button>
           </div>
 
@@ -2175,7 +2148,7 @@ export default function BillingManagement({
                 </td>
 
                 <td className="p-3">
-                  {quotation.status}
+                  {t(quotation.status)}
                 </td>
 
                 <td className="p-3">
@@ -2192,16 +2165,14 @@ export default function BillingManagement({
 
                         await load();
                       } catch (error) {
-                        alert(
-                          getErrorMessage(
+                        alert(t(getErrorMessage(
                             error,
                             'Unable to accept quotation.'
-                          )
-                        );
+                          )));
                       }
                     }}
                     className="text-emerald-600 disabled:opacity-40"
-                    title="Accept Quotation"
+                    title={t("Accept Quotation")}
                   >
                     <CheckCircle2 size={17} />
                   </button>
@@ -2264,7 +2235,7 @@ export default function BillingManagement({
                 </td>
 
                 <td className="p-3">
-                  {invoice.status}
+                  {t(invoice.status)}
                 </td>
 
                 <td className="p-3">
@@ -2278,7 +2249,7 @@ export default function BillingManagement({
                       className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1 hover:bg-blue-700"
                     >
                       <Pencil size={14} />
-                      Edit Bill
+                      {t("Edit Bill")}
                     </button>
 
                     {/* DELETE BILL (VOID) */}
@@ -2290,13 +2261,13 @@ export default function BillingManagement({
                       }
                       title={
                         invoiceHasPayment(invoice)
-                          ? 'Payment exists. Resolve it with Finance first.'
-                          : 'Delete incorrect invoice (Void)'
+                          ? t("Payment exists. Resolve it with Finance first.")
+                          : t("Delete incorrect invoice (Void)")
                       }
                       className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold inline-flex items-center gap-1 hover:bg-red-100 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Trash2 size={14} />
-                      Delete Bill
+                      {t("Delete Bill")}
                     </button>
 
                     {/* RECEIVE PAYMENT */}
@@ -2310,13 +2281,13 @@ export default function BillingManagement({
                       }
                       className="px-3 py-1.5 border rounded-lg text-xs font-semibold disabled:opacity-40"
                     >
-                      Receive Payment
+                      {t("Receive Payment")}
                     </button>
 
                     {/* STATEMENT */}
                     <button
                       type="button"
-                      title="Statement"
+                      title={t("Statement")}
                       onClick={() =>
                         setStatement(invoice)
                       }
@@ -2332,8 +2303,8 @@ export default function BillingManagement({
                         String(
                           invoice.status
                         ).toLowerCase() === 'draft'
-                          ? 'Enter the current logistics rate before printing'
-                          : 'Print / Download PDF'
+                          ? t("Enter the current logistics rate before printing")
+                          : t("Print / Download PDF")
                       }
                       disabled={
                         String(
@@ -2350,8 +2321,8 @@ export default function BillingManagement({
                       {String(
                         invoice.status
                       ).toLowerCase() === 'draft'
-                        ? 'Rate Required'
-                        : 'Print'}
+                        ? t("Rate Required")
+                        : t("Print")}
                     </button>
                   </div>
                 </td>
@@ -2369,8 +2340,8 @@ export default function BillingManagement({
         <Modal
           title={
             modal === 'quotation'
-              ? 'New Quotation'
-              : 'New Invoice'
+              ? t("New Quotation")
+              : t("New Invoice")
           }
           invoice={modal === 'invoice'}
           onClose={() => setModal(null)}

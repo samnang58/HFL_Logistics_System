@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import {
@@ -20,6 +21,7 @@ function formatAmount(value, currency) {
 }
 
 export default function FinancialClosing() {
+  const { t } = useLanguage();
   const [filters, setFilters] = useState(initialFilters);
   const [records, setRecords] = useState([]);
   const [page, setPage] = useState(1);
@@ -87,9 +89,9 @@ export default function FinancialClosing() {
     <section className="bg-white border rounded-2xl overflow-hidden">
       <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold text-lg">Financial Closing</h2>
+          <h2 className="font-bold text-lg">{t("Financial Closing")}</h2>
           <p className="text-xs text-slate-500 mt-1">
-            Daily / Monthly closing history and Excel reports
+            {t("Daily / Monthly closing history and Excel reports")}
           </p>
         </div>
 
@@ -101,7 +103,7 @@ export default function FinancialClosing() {
             className="px-3 py-2 border rounded-lg text-sm inline-flex items-center gap-2 disabled:opacity-50"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            Refresh
+            {t("Refresh")}
           </button>
 
           <button
@@ -111,20 +113,20 @@ export default function FinancialClosing() {
             className="px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm inline-flex items-center gap-2 disabled:opacity-50"
           >
             <Download size={15} />
-            {exporting ? 'Exporting...' : 'Download Excel'}
+            {exporting ? t("Exporting...") : t("Download Excel")}
           </button>
         </div>
       </div>
 
       <div className="p-4 border-b bg-slate-50">
-        <h3 className="font-semibold text-slate-800">Create Financial Closing</h3>
+        <h3 className="font-semibold text-slate-800">{t("Create Financial Closing")}</h3>
         <p className="text-xs text-amber-700 mt-1">
-          Preparation only — financial closing is not enabled yet.
+          {t("Preparation only — financial closing is not enabled yet.")}
         </p>
 
         <div className="grid gap-3 sm:grid-cols-3 mt-4">
           <label className="text-sm">
-            <span className="block text-xs font-semibold mb-1">Closing Type</span>
+            <span className="block text-xs font-semibold mb-1">{t("Closing Type")}</span>
             <select
               value={closingForm.period_type}
               onChange={event => setClosingForm(current => ({
@@ -134,14 +136,14 @@ export default function FinancialClosing() {
               }))}
               className="w-full h-10 border rounded-lg px-3"
             >
-              <option value="Daily">Daily Closing</option>
-              <option value="Monthly">Monthly Closing</option>
+              <option value="Daily">{t("Daily Closing")}</option>
+              <option value="Monthly">{t("Monthly Closing")}</option>
             </select>
           </label>
 
           <label className="text-sm">
             <span className="block text-xs font-semibold mb-1">
-              {closingForm.period_type === 'Monthly' ? 'Closing Month' : 'Closing Date'}
+              {closingForm.period_type === 'Monthly' ? t("Closing Month") : t("Closing Date")}
             </span>
             <input
               type={closingForm.period_type === 'Monthly' ? 'month' : 'date'}
@@ -161,7 +163,7 @@ export default function FinancialClosing() {
           </label>
 
           <label className="text-sm">
-            <span className="block text-xs font-semibold mb-1">Currency</span>
+            <span className="block text-xs font-semibold mb-1">{t("Currency")}</span>
             <select
               value={closingForm.currency}
               onChange={event => setClosingForm(current => ({
@@ -181,54 +183,54 @@ export default function FinancialClosing() {
           disabled
           className="mt-4 px-5 py-2 bg-slate-300 text-slate-600 rounded-lg text-sm font-semibold cursor-not-allowed"
         >
-          Confirm Closing (Coming Soon)
+          {t("Confirm Closing (Coming Soon)")}
         </button>
       </div>
 
       <div className="p-4 grid gap-3 sm:grid-cols-3">
         <label className="text-sm">
-          <span className="block text-xs font-semibold mb-1">Period</span>
+          <span className="block text-xs font-semibold mb-1">{t("Period")}</span>
           <select
             value={filters.period_type}
             onChange={event => changeFilter('period_type', event.target.value)}
             className="w-full h-10 border rounded-lg px-3"
           >
-            <option value="">All Periods</option>
-            <option value="Daily">Daily</option>
-            <option value="Monthly">Monthly</option>
+            <option value="">{t("All Periods")}</option>
+            <option value="Daily">{t("Daily")}</option>
+            <option value="Monthly">{t("Monthly")}</option>
           </select>
         </label>
 
         <label className="text-sm">
-          <span className="block text-xs font-semibold mb-1">Currency</span>
+          <span className="block text-xs font-semibold mb-1">{t("Currency")}</span>
           <select
             value={filters.currency}
             onChange={event => changeFilter('currency', event.target.value)}
             className="w-full h-10 border rounded-lg px-3"
           >
-            <option value="">All Currencies</option>
+            <option value="">{t("All Currencies")}</option>
             <option value="USD">USD</option>
             <option value="KHR">KHR</option>
           </select>
         </label>
 
         <label className="text-sm">
-          <span className="block text-xs font-semibold mb-1">Status</span>
+          <span className="block text-xs font-semibold mb-1">{t("Status")}</span>
           <select
             value={filters.status}
             onChange={event => changeFilter('status', event.target.value)}
             className="w-full h-10 border rounded-lg px-3"
           >
-            <option value="">All Statuses</option>
-            <option value="Closed">Closed</option>
-            <option value="Reopened">Reopened</option>
+            <option value="">{t("All Statuses")}</option>
+            <option value="Closed">{t("Closed")}</option>
+            <option value="Reopened">{t("Reopened")}</option>
           </select>
         </label>
       </div>
 
       {error && (
         <div role="alert" className="mx-4 mb-4 p-3 bg-red-50 text-red-700 rounded-lg text-sm">
-          {error}
+          {t(error)}
         </div>
       )}
 
@@ -241,7 +243,7 @@ export default function FinancialClosing() {
                 'Expense', 'Closing Balance', 'Status', 'Closed By', 'Actions',
               ].map(heading => (
                 <th key={heading} className="p-3 text-left text-xs whitespace-nowrap">
-                  {heading}
+                  {t(heading)}
                 </th>
               ))}
             </tr>
@@ -250,7 +252,7 @@ export default function FinancialClosing() {
           <tbody>
             {records.map(record => (
               <tr key={record.id} className="border-t">
-                <td className="p-3">{record.period_type}</td>
+                <td className="p-3">{t(record.period_type)}</td>
                 <td className="p-3 whitespace-nowrap">{String(record.period_start || '').slice(0, 10)}</td>
                 <td className="p-3 whitespace-nowrap">{String(record.period_end || '').slice(0, 10)}</td>
                 <td className="p-3">{record.currency}</td>
@@ -263,7 +265,7 @@ export default function FinancialClosing() {
                 <td className="p-3 whitespace-nowrap font-semibold">
                   {formatAmount(record.closing_balance, record.currency)}
                 </td>
-                <td className="p-3">{record.status}</td>
+                <td className="p-3">{t(record.status)}</td>
                 <td className="p-3">{record.closer?.name || '—'}</td>
                 <td className="p-3">
                   <button
@@ -274,7 +276,7 @@ export default function FinancialClosing() {
                     }}
                     className="px-3 py-1.5 border rounded-lg text-xs font-semibold"
                   >
-                    View Audit / Reopen
+                    {t("View Audit / Reopen")}
                   </button>
                 </td>
               </tr>
@@ -283,7 +285,7 @@ export default function FinancialClosing() {
             {!loading && records.length === 0 && (
               <tr>
                 <td colSpan={10} className="p-8 text-center text-slate-500">
-                  No financial closing records found.
+                  {t("No financial closing records found.")}
                 </td>
               </tr>
             )}
@@ -295,10 +297,10 @@ export default function FinancialClosing() {
         <div className="p-4 border-t bg-slate-50 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold">Audit History / Reopen</h3>
+              <h3 className="font-bold">{t("Audit History / Reopen")}</h3>
               <p className="text-xs text-slate-500">
-                {selectedClosing.period_type} · {String(selectedClosing.period_start || '').slice(0, 10)}
-                {' · '}{selectedClosing.currency} · {selectedClosing.status}
+                {t(selectedClosing.period_type)} · {String(selectedClosing.period_start || '').slice(0, 10)}
+                {' · '}{selectedClosing.currency} · {t(selectedClosing.status)}
               </p>
             </div>
             <button
@@ -306,46 +308,46 @@ export default function FinancialClosing() {
               onClick={() => setSelectedClosing(null)}
               className="px-3 py-2 border rounded-lg text-sm"
             >
-              Close
+              {t("Close")}
             </button>
           </div>
 
           <div className="text-sm space-y-1">
-            <p><strong>Closed by:</strong> {selectedClosing.closer?.name || '—'}</p>
-            <p><strong>Closed at:</strong> {selectedClosing.closed_at || '—'}</p>
-            <p><strong>Reopened by:</strong> {selectedClosing.reopener?.name || '—'}</p>
-            <p><strong>Reopened at:</strong> {selectedClosing.reopened_at || '—'}</p>
-            <p><strong>Reopen reason:</strong> {selectedClosing.reopen_reason || '—'}</p>
+            <p><strong>{t("Closed by:")}</strong> {selectedClosing.closer?.name || '—'}</p>
+            <p><strong>{t("Closed at:")}</strong> {selectedClosing.closed_at || '—'}</p>
+            <p><strong>{t("Reopened by:")}</strong> {selectedClosing.reopener?.name || '—'}</p>
+            <p><strong>{t("Reopened at:")}</strong> {selectedClosing.reopened_at || '—'}</p>
+            <p><strong>{t("Reopen reason:")}</strong> {selectedClosing.reopen_reason || '—'}</p>
           </div>
 
           <div>
-            <h4 className="font-semibold text-sm mb-2">Audit Events</h4>
+            <h4 className="font-semibold text-sm mb-2">{t("Audit Events")}</h4>
             {Array.isArray(selectedClosing.audits) && selectedClosing.audits.length > 0 ? (
               <div className="space-y-2">
                 {selectedClosing.audits.map(audit => (
                   <div key={audit.id} className="p-3 bg-white border rounded-lg text-sm">
-                    <div className="font-semibold">{audit.action}</div>
+                    <div className="font-semibold">{t(audit.action)}</div>
                     <div className="text-xs text-slate-600 mt-1">
-                      {audit.performer?.name || 'Unknown user'} · {audit.performed_at || '—'}
+                      {audit.performer?.name || t("Unknown user")} · {audit.performed_at || '—'}
                     </div>
                     <div className="text-xs mt-1">
-                      {audit.previous_status || '—'} → {audit.new_status || '—'}
+                      {t(audit.previous_status || '—')} → {t(audit.new_status || '—')}
                     </div>
                     {audit.reason && (
-                      <p className="text-xs mt-1">Reason: {audit.reason}</p>
+                      <p className="text-xs mt-1">{t("Reason:")} {audit.reason}</p>
                     )}
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">No audit events available.</p>
+              <p className="text-sm text-slate-500">{t("No audit events available.")}</p>
             )}
           </div>
 
           {selectedClosing.status === 'Closed' && (
             <div className="border-t pt-4">
               <label className="block text-sm font-semibold mb-2">
-                Reopen Reason (10–1000 characters)
+                {t("Reopen Reason (10–1000 characters)")}
               </label>
               <textarea
                 value={reopenReason}
@@ -353,20 +355,20 @@ export default function FinancialClosing() {
                 maxLength={1000}
                 rows={3}
                 className="w-full border rounded-lg p-3 text-sm"
-                placeholder="Explain why this financial period needs to be reopened..."
+                placeholder={t("Explain why this financial period needs to be reopened...")}
               />
               <p className="text-xs text-slate-500 mt-1">
-                {reopenReason.length}/1000 characters
+                {reopenReason.length}/1000 {t("characters")}
               </p>
               <button
                 type="button"
                 disabled
                 className="mt-3 px-4 py-2 bg-slate-300 text-slate-600 rounded-lg text-sm cursor-not-allowed"
               >
-                Confirm Reopen (Coming Soon)
+                {t("Confirm Reopen (Coming Soon)")}
               </button>
               <p className="text-xs text-amber-700 mt-2">
-                Reopen is disabled until permissions and confirmation are verified.
+                {t("Reopen is disabled until permissions and confirmation are verified.")}
               </p>
             </div>
           )}
@@ -375,7 +377,7 @@ export default function FinancialClosing() {
 
       <div className="p-4 border-t flex items-center justify-between text-sm">
         <span className="text-slate-500">
-          {loading ? 'Loading...' : `Page ${page} of ${lastPage}`}
+          {loading ? t("Loading...") : t("Page {current} of {total}").replace("{current}", String(page)).replace("{total}", String(lastPage))}
         </span>
 
         <div className="flex gap-2">
@@ -385,7 +387,7 @@ export default function FinancialClosing() {
             onClick={() => setPage(current => current - 1)}
             className="px-3 py-2 border rounded-lg disabled:opacity-40"
           >
-            Previous
+            {t("Previous")}
           </button>
           <button
             type="button"
@@ -393,7 +395,7 @@ export default function FinancialClosing() {
             onClick={() => setPage(current => current + 1)}
             className="px-3 py-2 border rounded-lg disabled:opacity-40"
           >
-            Next
+            {t("Next")}
           </button>
         </div>
       </div>

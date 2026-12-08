@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useState } from 'react';
 import { Image as ImageIcon, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -9,6 +10,7 @@ import { Image as ImageIcon, X, ChevronLeft, ChevronRight } from 'lucide-react';
  */
 
 function Lightbox({ images, start = 0, onClose }) {
+  const { t } = useLanguage();
   const [index, setIndex] = useState(start);
   const count = images.length;
 
@@ -31,7 +33,7 @@ function Lightbox({ images, start = 0, onClose }) {
         type="button"
         onClick={onClose}
         className="absolute top-4 right-4 h-10 w-10 rounded-full bg-white/90 flex items-center justify-center"
-        aria-label="Close"
+        aria-label={t("Close")}
       >
         <X size={18} />
       </button>
@@ -41,7 +43,7 @@ function Lightbox({ images, start = 0, onClose }) {
           type="button"
           onClick={(e) => { e.stopPropagation(); setIndex((i) => (i - 1 + count) % count); }}
           className="absolute left-4 h-10 w-10 rounded-full bg-white/90 flex items-center justify-center"
-          aria-label="Previous"
+          aria-label={t("Previous")}
         >
           <ChevronLeft size={18} />
         </button>
@@ -49,7 +51,7 @@ function Lightbox({ images, start = 0, onClose }) {
 
       <img
         src={images[index]}
-        alt={`Product ${index + 1}`}
+        alt={`${t("Product")} ${index + 1}`}
         referrerPolicy="no-referrer"
         onClick={(e) => e.stopPropagation()}
         className="max-h-[88vh] max-w-[92vw] rounded-lg bg-white object-contain"
@@ -60,7 +62,7 @@ function Lightbox({ images, start = 0, onClose }) {
           type="button"
           onClick={(e) => { e.stopPropagation(); setIndex((i) => (i + 1) % count); }}
           className="absolute right-4 h-10 w-10 rounded-full bg-white/90 flex items-center justify-center"
-          aria-label="Next"
+          aria-label={t("Next")}
         >
           <ChevronRight size={18} />
         </button>
@@ -97,6 +99,7 @@ function SafeImg({ src, className, alt }) {
 }
 
 export function ProductThumb({ images }) {
+  const { t } = useLanguage();
   const list = Array.isArray(images) ? images.filter(Boolean) : [];
   const [open, setOpen] = useState(false);
 
@@ -114,9 +117,9 @@ export function ProductThumb({ images }) {
         type="button"
         onClick={(e) => { e.stopPropagation(); setOpen(true); }}
         className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-200"
-        title={`${list.length} photo(s)`}
+        title={`${list.length} ${t("photo(s)")}`}
       >
-        <SafeImg src={list[0]} alt="Product" className="h-full w-full object-cover" />
+        <SafeImg src={list[0]} alt={t("Product")} className="h-full w-full object-cover" />
         {list.length > 1 && (
           <span className="absolute bottom-0 right-0 rounded-tl bg-black/70 px-1 text-[9px] font-bold text-white">
             +{list.length - 1}
@@ -129,13 +132,14 @@ export function ProductThumb({ images }) {
 }
 
 export function ProductGallery({ images }) {
+  const { t } = useLanguage();
   const list = Array.isArray(images) ? images.filter(Boolean) : [];
   const [openAt, setOpenAt] = useState(null);
 
   if (list.length === 0) {
     return (
       <div className="p-6 text-center text-sm text-slate-400">
-        No product photo received from the China API for this package.
+        {t("No product photo received from the China API for this package.")}
       </div>
     );
   }
@@ -150,7 +154,7 @@ export function ProductGallery({ images }) {
             onClick={() => setOpenAt(i)}
             className="aspect-square overflow-hidden rounded-xl border border-slate-200"
           >
-            <SafeImg src={src} alt={`Product ${i + 1}`} className="h-full w-full object-cover" />
+            <SafeImg src={src} alt={`${t("Product")} ${i + 1}`} className="h-full w-full object-cover" />
           </button>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -94,9 +95,10 @@ function Card({ children, className = '' }) {
 }
 
 function Stat({ label, value }) {
+  const { t } = useLanguage();
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4">
-      <div className="text-xs text-slate-500">{label}</div>
+      <div className="text-xs text-slate-500">{t(label)}</div>
       <div className="text-xl font-bold text-slate-900 mt-1">
         {value}
       </div>
@@ -105,10 +107,11 @@ function Stat({ label, value }) {
 }
 
 function Field({ label, children }) {
+  const { t } = useLanguage();
   return (
     <label className="block">
       <span className="block text-xs font-medium text-slate-600 mb-1">
-        {label}
+        {t(label)}
       </span>
       {children}
     </label>
@@ -157,6 +160,7 @@ const createEmptyPricing = () => ({
 // ------------------------------------------------------------
 
 export default function PricingBillingControlCenter() {
+  const { t } = useLanguage();
   const [pricing, setPricing] = useState([]);
   const [packages, setPackages] = useState([]);
   const [search, setSearch] = useState('');
@@ -659,13 +663,11 @@ export default function PricingBillingControlCenter() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">
-            Pricing + Billing Control Center
+            {t("Pricing + Billing Control Center")}
           </h1>
 
           <p className="text-sm text-slate-500">
-            Database-backed pricing, package charge
-            calculation, invoice, payment and outstanding
-            balance.
+            {t("Database-backed pricing, package charge calculation, invoice, payment and outstanding balance.")}
           </p>
         </div>
 
@@ -680,7 +682,7 @@ export default function PricingBillingControlCenter() {
               size={15}
               className={loading ? 'animate-spin' : ''}
             />
-            Refresh
+            {t("Refresh")}
           </button>
 
           <button
@@ -689,7 +691,7 @@ export default function PricingBillingControlCenter() {
             className="h-10 px-4 bg-blue-600 text-white rounded-lg text-sm font-semibold inline-flex items-center gap-2"
           >
             <Plus size={15} />
-            Add Pricing
+            {t("Add Pricing")}
           </button>
         </div>
       </div>
@@ -702,10 +704,11 @@ export default function PricingBillingControlCenter() {
             className="shrink-0 mt-0.5"
           />
 
-          <span className="flex-1">{error}</span>
+          <span className="flex-1">{t(error)}</span>
 
           <button
             type="button"
+            aria-label={t("Dismiss")}
             onClick={() => setError('')}
           >
             <X size={16} />
@@ -721,10 +724,11 @@ export default function PricingBillingControlCenter() {
             className="shrink-0 mt-0.5"
           />
 
-          <span className="flex-1">{success}</span>
+          <span className="flex-1">{t(success)}</span>
 
           <button
             type="button"
+            aria-label={t("Dismiss")}
             onClick={() => setSuccess('')}
           >
             <X size={16} />
@@ -765,7 +769,7 @@ export default function PricingBillingControlCenter() {
                 onChange={(e) =>
                   setSearch(e.target.value)
                 }
-                placeholder="Package ID / Tracking / Customer ID / Name"
+                placeholder={t("Package ID / Tracking / Customer ID / Name")}
                 className="flex-1 min-w-0 outline-none text-sm"
               />
             </div>
@@ -788,7 +792,7 @@ export default function PricingBillingControlCenter() {
                       key={header}
                       className="text-left p-3 text-xs whitespace-nowrap"
                     >
-                      {header}
+                      {t(header)}
                     </th>
                   ))}
                 </tr>
@@ -822,8 +826,8 @@ export default function PricingBillingControlCenter() {
                     </td>
 
                     <td className="p-3">
-                      {p.shippingMode} /{' '}
-                      {p.pricing_type || 'Unclassified'}
+                      {t(p.shippingMode)} /{' '}
+                      {t(p.pricing_type || 'Unclassified')}
                     </td>
 
                     <td className="p-3">
@@ -853,7 +857,7 @@ export default function PricingBillingControlCenter() {
 
             {!filtered.length && (
               <div className="p-10 text-center text-slate-500">
-                No packages found.
+                {t("No packages found.")}
               </div>
             )}
           </div>
@@ -870,7 +874,7 @@ export default function PricingBillingControlCenter() {
               />
 
               <h2 className="font-bold">
-                Charge Calculation
+                {t("Charge Calculation")}
               </h2>
             </div>
 
@@ -895,42 +899,42 @@ export default function PricingBillingControlCenter() {
                 <div className="space-y-2">
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">
-                      Mode / Type
+                      {t("Mode / Type")}
                     </span>
 
                     <b>
-                      {selected.shippingMode} /{' '}
-                      {selected.pricing_type || 'Unclassified'}
+                      {t(selected.shippingMode)} /{' '}
+                      {t(selected.pricing_type || 'Unclassified')}
                     </b>
                   </div>
 
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">
-                      Route
+                      {t("Route")}
                     </span>
 
                     <b className="text-right">
-                      {selected.fromWarehouse || '—'}
+                      {t(selected.fromWarehouse || '—')}
                       {' → '}
-                      {DESTINATION}
+                      {t(DESTINATION)}
                     </b>
                   </div>
 
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">
-                      Pricing ID
+                      {t("Pricing ID")}
                     </span>
 
                     <b>
                       {quote?.pricing_id ||
                         selected.pricing_id ||
-                        'No active rate'}
+                        t("No active rate")}
                     </b>
                   </div>
 
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">
-                      Rate
+                      {t("Rate")}
                     </span>
 
                     <b>
@@ -939,7 +943,7 @@ export default function PricingBillingControlCenter() {
                             quote.rate,
                             quote.currency
                           )
-                        : 'No active rate'}
+                        : t("No active rate")}
 
                       {quote && (
                         <> / {quote.rate_type}</>
@@ -948,7 +952,7 @@ export default function PricingBillingControlCenter() {
                   </div>
 
                   <div className="flex justify-between gap-3 text-base">
-                    <span>Shipping Cost</span>
+                    <span>{t("Shipping Cost")}</span>
 
                     <b>
                       {quote
@@ -961,7 +965,7 @@ export default function PricingBillingControlCenter() {
                   </div>
 
                   <div className="flex justify-between gap-3 text-base">
-                    <span>Grand Total</span>
+                    <span>{t("Grand Total")}</span>
 
                     <b>
                       {quote
@@ -979,21 +983,21 @@ export default function PricingBillingControlCenter() {
                   <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 space-y-2">
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-xs font-semibold text-blue-700">
-                        Current Invoice
+                        {t("Current Invoice")}
                       </span>
 
                       <span className="text-xs px-2 py-1 rounded-full bg-white text-slate-700 border">
-                        {invoice.status || 'Unpaid'}
+                        {t(invoice.status || 'Unpaid')}
                       </span>
                     </div>
 
                     <div className="font-bold text-slate-900 break-all">
                       {invoice.invoice_no ||
-                        `Invoice #${getInvoiceId(invoice)}`}
+                        `${t("Invoice")} #${getInvoiceId(invoice)}`}
                     </div>
 
                     <div className="flex justify-between">
-                      <span>Total</span>
+                      <span>{t("Total")}</span>
 
                       <b>
                         {money(
@@ -1004,7 +1008,7 @@ export default function PricingBillingControlCenter() {
                     </div>
 
                     <div className="flex justify-between">
-                      <span>Outstanding</span>
+                      <span>{t("Outstanding")}</span>
 
                       <b>
                         {money(invoice.outstanding)}
@@ -1031,8 +1035,8 @@ export default function PricingBillingControlCenter() {
                     />
 
                     {hasInvoice
-                      ? 'Invoice Created'
-                      : 'Generate Invoice'}
+                      ? t("Invoice Created")
+                      : t("Generate Invoice")}
                   </button>
 
                   {invoice &&
@@ -1049,7 +1053,7 @@ export default function PricingBillingControlCenter() {
                           size={15}
                           className="inline mr-2"
                         />
-                        Pay
+                        {t("Pay")}
                       </button>
                     )}
                 </div>
@@ -1065,15 +1069,13 @@ export default function PricingBillingControlCenter() {
                     className="w-full h-10 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-red-100 disabled:opacity-50"
                   >
                     <Ban size={16} />
-                    Void Bill (Cancel Wrong Invoice)
+                    {t("Void Bill (Cancel Wrong Invoice)")}
                   </button>
                 )}
 
                 {invoiceHasPayment && (
                   <p className="text-xs text-amber-700">
-                    This invoice has payment history.
-                    Void Bill is disabled until Finance
-                    resolves the payment.
+                    {t("This invoice has payment history. Void Bill is disabled until Finance resolves the payment.")}
                   </p>
                 )}
 
@@ -1081,7 +1083,7 @@ export default function PricingBillingControlCenter() {
                 {voidedInvoices.length > 0 && (
                   <div className="border-t pt-3 space-y-2">
                     <h3 className="font-semibold text-xs text-slate-500 uppercase">
-                      Voided Bill History
+                      {t("Voided Bill History")}
                     </h3>
 
                     {voidedInvoices.map((oldInvoice) => (
@@ -1095,19 +1097,19 @@ export default function PricingBillingControlCenter() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium text-slate-700 break-all">
                             {oldInvoice.invoice_no ||
-                              `Invoice #${getInvoiceId(
+                              `${t("Invoice")} #${getInvoiceId(
                                 oldInvoice
                               )}`}
                           </span>
 
                           <span className="text-xs font-semibold text-red-700">
-                            VOID
+                            {t("VOID")}
                           </span>
                         </div>
 
                         {oldInvoice.meta?.void?.reason && (
                           <p className="text-xs text-slate-600 mt-1">
-                            Reason:{' '}
+                            {t("Reason")}:{" "}
                             {oldInvoice.meta.void.reason}
                           </p>
                         )}
@@ -1118,8 +1120,7 @@ export default function PricingBillingControlCenter() {
               </div>
             ) : (
               <div className="p-8 text-center text-slate-500 text-sm">
-                Select a package to calculate its database
-                pricing.
+                {t("Select a package to calculate its database pricing.")}
               </div>
             )}
           </Card>
@@ -1128,12 +1129,11 @@ export default function PricingBillingControlCenter() {
           <Card>
             <div className="p-4 border-b">
               <h2 className="font-bold">
-                Active Pricing Rules
+                {t("Active Pricing Rules")}
               </h2>
 
               <p className="text-xs text-slate-500">
-                Source: Laravel + MySQL. No React pricing
-                seed is used here.
+                {t("Source: Laravel + MySQL. No React pricing seed is used here.")}
               </p>
             </div>
 
@@ -1153,7 +1153,7 @@ export default function PricingBillingControlCenter() {
                         key={header}
                         className="p-3 text-left text-xs"
                       >
-                        {header}
+                        {t(header)}
                       </th>
                     ))}
                   </tr>
@@ -1170,7 +1170,7 @@ export default function PricingBillingControlCenter() {
                       </td>
 
                       <td className="p-3">
-                        {p.shipping_mode}
+                        {t(p.shipping_mode)}
                       </td>
 
                       <td className="p-3">
@@ -1178,9 +1178,9 @@ export default function PricingBillingControlCenter() {
                       </td>
 
                       <td className="p-3">
-                        {p.origin}
+                        {t(p.origin)}
                         {' → '}
-                        {p.destination}
+                        {t(p.destination)}
                       </td>
 
                       <td className="p-3">
@@ -1194,7 +1194,7 @@ export default function PricingBillingControlCenter() {
                       <td className="p-3">
                         {p.effective_date || '—'}
                         {' → '}
-                        {p.expiry_date || 'Open'}
+                        {p.expiry_date || t("Open")}
                       </td>
                     </tr>
                   ))}
@@ -1218,18 +1218,18 @@ export default function PricingBillingControlCenter() {
             <div className="flex justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold">
-                  Add Pricing Rule
+                  {t("Add Pricing Rule")}
                 </h2>
 
                 <p className="text-xs text-slate-500">
-                  Stored in MySQL and used by package
-                  billing.
+                  {t("Stored in MySQL and used by package billing.")}
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
+                aria-label={t("Close")}
+onClick={() =>
                   setPricingModal(false)
                 }
               >
@@ -1264,8 +1264,8 @@ export default function PricingBillingControlCenter() {
                 >
                   {['SEA', 'LAND', 'AIR'].map(
                     (option) => (
-                      <option key={option}>
-                        {option}
+                      <option key={option} value={option}>
+                        {t(option)}
                       </option>
                     )
                   )}
@@ -1316,8 +1316,8 @@ export default function PricingBillingControlCenter() {
                   }
                 >
                   {ORIGINS.map((origin) => (
-                    <option key={origin}>
-                      {origin}
+                    <option key={origin} value={origin}>
+                      {t(origin)}
                     </option>
                   ))}
                 </select>
@@ -1326,7 +1326,7 @@ export default function PricingBillingControlCenter() {
               <Field label="Cambodia Destination">
                 <Input
                   required
-                  value={DESTINATION}
+                  value={t(DESTINATION)}
                   readOnly
                 />
               </Field>
@@ -1412,8 +1412,8 @@ export default function PricingBillingControlCenter() {
                     })
                   }
                 >
-                  <option>Active</option>
-                  <option>Inactive</option>
+                  <option value="Active">{t("Active")}</option>
+                  <option value="Inactive">{t("Inactive")}</option>
                 </select>
               </Field>
             </div>
@@ -1426,7 +1426,7 @@ export default function PricingBillingControlCenter() {
                 }
                 className="h-10 px-4 border rounded-lg text-sm"
               >
-                Cancel
+                {t("Cancel")}
               </button>
 
               <button
@@ -1435,8 +1435,8 @@ export default function PricingBillingControlCenter() {
                 className="h-10 px-5 bg-blue-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50"
               >
                 {saving
-                  ? 'Saving...'
-                  : 'Create Pricing'}
+                  ? t("Saving...")
+                  : t("Create Pricing")}
               </button>
             </div>
           </form>
@@ -1453,20 +1453,21 @@ export default function PricingBillingControlCenter() {
             <div className="flex justify-between gap-3">
               <div>
                 <h2 className="font-bold text-lg">
-                  Receive Payment
+                  {t("Receive Payment")}
                 </h2>
 
                 <p className="text-xs text-slate-500">
                   {invoice.invoice_no}
                   {' · '}
-                  Outstanding{' '}
+                  {t("Outstanding")}{" "}
                   {money(invoice.outstanding)}
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
+                aria-label={t("Close")}
+onClick={() =>
                   setPaymentOpen(false)
                 }
               >
@@ -1500,11 +1501,11 @@ export default function PricingBillingControlCenter() {
                     )
                   }
                 >
-                  <option>Cash</option>
-                  <option>Bank Transfer</option>
+                  <option value="Cash">{t("Cash")}</option>
+                  <option value="Bank Transfer">{t("Bank Transfer")}</option>
                   <option>ABA</option>
                   <option>ACLEDA</option>
-                  <option>Other</option>
+                  <option value="Other">{t("Other")}</option>
                 </select>
               </Field>
 
@@ -1518,7 +1519,7 @@ export default function PricingBillingControlCenter() {
                   size={15}
                   className="inline mr-2"
                 />
-                Confirm Payment
+                {t("Confirm Payment")}
               </button>
             </div>
           </div>
@@ -1543,11 +1544,11 @@ export default function PricingBillingControlCenter() {
 
                 <div>
                   <h2 className="font-bold text-lg text-slate-900">
-                    Void Bill
+                    {t("Void Bill")}
                   </h2>
 
                   <p className="text-sm text-slate-500">
-                    Cancel an incorrect invoice
+                    {t("Cancel an incorrect invoice")}
                   </p>
                 </div>
               </div>
@@ -1565,7 +1566,7 @@ export default function PricingBillingControlCenter() {
             <div className="mt-5 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-sm">
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500">
-                  Invoice
+                  {t("Invoice")}
                 </span>
 
                 <b className="break-all text-right">
@@ -1576,7 +1577,7 @@ export default function PricingBillingControlCenter() {
 
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500">
-                  Customer
+                  {t("Customer")}
                 </span>
 
                 <b className="text-right">
@@ -1589,7 +1590,7 @@ export default function PricingBillingControlCenter() {
 
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500">
-                  Total
+                  {t("Total")}
                 </span>
 
                 <b>
@@ -1602,11 +1603,11 @@ export default function PricingBillingControlCenter() {
 
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500">
-                  Status
+                  {t("Status")}
                 </span>
 
                 <b>
-                  {voidInvoice.status || 'Unpaid'}
+                  {t(voidInvoice.status || 'Unpaid')}
                 </b>
               </div>
             </div>
@@ -1620,14 +1621,13 @@ export default function PricingBillingControlCenter() {
                   }
                   rows={4}
                   maxLength={1000}
-                  placeholder="Example: Wrong customer, incorrect rate, duplicate bill..."
+                  placeholder={t("Example: Wrong customer, incorrect rate, duplicate bill...")}
                   className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-red-100 resize-y"
                 />
               </Field>
 
               <p className="text-xs text-slate-500 mt-1">
-                Minimum 5 characters. The reason will
-                be saved in the invoice history.
+                {t("Minimum 5 characters. The reason will be saved in the invoice history.")}
               </p>
             </div>
 
@@ -1638,10 +1638,7 @@ export default function PricingBillingControlCenter() {
               />
 
               <span>
-                Voiding this bill will remove it from
-                active billing, but its invoice number
-                and audit history will be retained.
-                This action cannot be undone here.
+                {t("Voiding this bill will remove it from active billing, but its invoice number and audit history will be retained. This action cannot be undone here.")}
               </span>
             </div>
 
@@ -1652,7 +1649,7 @@ export default function PricingBillingControlCenter() {
                 disabled={voidSaving}
                 className="flex-1 h-10 border border-slate-200 rounded-lg text-sm font-medium disabled:opacity-50"
               >
-                Keep Bill
+                {t("Keep Bill")}
               </button>
 
               <button
@@ -1667,8 +1664,8 @@ export default function PricingBillingControlCenter() {
                 <Ban size={15} />
 
                 {voidSaving
-                  ? 'Voiding...'
-                  : 'Confirm Void'}
+                  ? t("Voiding...")
+                  : t("Confirm Void")}
               </button>
             </div>
           </div>

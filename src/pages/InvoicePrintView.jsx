@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Printer, RefreshCw } from 'lucide-react';
@@ -126,6 +127,7 @@ const hflFeePrintIndex = (fee) => {
 };
 
 export default function InvoicePrintView() {
+  const { t, language } = useLanguage();
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -320,6 +322,37 @@ export default function InvoicePrintView() {
     settings.account_name ||
     '';
 
+
+  const displayFeeLabel = (description) => {
+    const name = String(description ?? '').trim();
+
+    const matched = HFL_FEE_PRINT_ORDER.find(
+      key =>
+        name === key ||
+        name === HFL_FEE_LABELS[key]
+    );
+
+    if (matched) {
+      return t(matched);
+    }
+
+    if (
+      name === 'Delivery Fee' ||
+      name === 'Delivery Fee / 本地配送'
+    ) {
+      return t('Delivery Fee');
+    }
+
+    if (
+      name === 'Handling Fee' ||
+      name === 'Handling Fee / 搬运费'
+    ) {
+      return t('Handling Fee');
+    }
+
+    return text(description);
+  };
+
   // ----------------------------------------------------------
   // LOADING / ERROR
   // ----------------------------------------------------------
@@ -327,7 +360,7 @@ export default function InvoicePrintView() {
   if (loading) {
     return (
       <div className="hfl-print-message">
-        Loading invoice...
+        {t("Loading invoice...")}
       </div>
     );
   }
@@ -335,7 +368,7 @@ export default function InvoicePrintView() {
   if (error || !invoice) {
     return (
       <div className="hfl-print-message hfl-print-error">
-        {error || 'Invoice not found.'}
+        {t(error || "Invoice not found.")}
       </div>
     );
   }
@@ -353,7 +386,7 @@ export default function InvoicePrintView() {
           onClick={() => navigate(-1)}
         >
           <ArrowLeft size={16} />
-          Back
+          {t("Back")}
         </button>
 
         <button
@@ -363,7 +396,7 @@ export default function InvoicePrintView() {
           }
         >
           <RefreshCw size={16} />
-          Refresh
+          {t("Refresh")}
         </button>
 
         <button
@@ -375,10 +408,10 @@ export default function InvoicePrintView() {
           <Printer size={16} />
 
           {isVoided
-            ? 'Voided Invoice'
+            ? t("Voided Invoice")
             : isDraft
-              ? 'Confirm Rate First'
-              : 'Print Invoice'}
+              ? t("Confirm Rate First")
+              : t("Print Invoice")}
         </button>
       </div>
 
@@ -393,7 +426,7 @@ export default function InvoicePrintView() {
           <div className="hfl-print-logo">
             <img
               src={`${import.meta.env.BASE_URL}img/profile.jpg`}
-              alt="HFL Logistics logo"
+              alt={t("HFL Logistics logo")}
             />
 
             <strong>
@@ -422,9 +455,7 @@ export default function InvoicePrintView() {
 
           {/* INVOICE TITLE */}
           <div className="hfl-print-heading">
-            <span>វិក្កយបត្រ</span>
-            <span>发票</span>
-            <strong>INVOICE</strong>
+            <strong>{t("INVOICE")}</strong>
           </div>
         </header>
 
@@ -436,7 +467,7 @@ export default function InvoicePrintView() {
           {/* CUSTOMER INFORMATION */}
           <div className="hfl-customer-box">
             <div>
-              <span>Customer Name:</span>
+              <span>{t("Customer Name")}:</span>
 
               <strong>
                 {text(
@@ -447,7 +478,7 @@ export default function InvoicePrintView() {
             </div>
 
             <div>
-              <span>Customer ID:</span>
+              <span>{t("Customer ID")}:</span>
 
               <strong className="blue">
                 {text(
@@ -458,7 +489,7 @@ export default function InvoicePrintView() {
             </div>
 
             <div>
-              <span>Container No:</span>
+              <span>{t("Container No")}:</span>
 
               <strong className="hfl-chip">
                 {container}
@@ -466,7 +497,7 @@ export default function InvoicePrintView() {
             </div>
 
             <div>
-              <span>Route Corridor:</span>
+              <span>{t("Route Corridor")}:</span>
 
               <strong className="blue">
                 {origin} → {destination}
@@ -474,7 +505,7 @@ export default function InvoicePrintView() {
             </div>
 
             <div>
-              <span>Invoice Date:</span>
+              <span>{t("Invoice Date")}:</span>
 
               <strong>{date}</strong>
             </div>
@@ -483,34 +514,34 @@ export default function InvoicePrintView() {
           {/* SHIPPING MODE */}
           <div className="hfl-mode-box">
             <div className="hfl-mode-title">
-              SHIPPING MODE / ដឹកជញ្ជូន / 运输方式
+              {t("SHIPPING MODE")}
             </div>
 
             <ShippingOption
               active={mode === 'LAND'}
-              title="Land"
-              subtitle="/ 直邮 (ផ្លូវគោក)"
+              title={t("Land")}
+              subtitle=""
               badge={pricingType}
             />
 
             <ShippingOption
               active={mode === 'SEA'}
-              title="Sea"
-              subtitle="/ 海运 (ផ្លូវទឹក)"
+              title={t("Sea")}
+              subtitle=""
               badge={pricingType}
             />
 
             <ShippingOption
               active={mode === 'AIR'}
-              title="Air"
-              subtitle="/ 空运 (ផ្លូវអាកាស)"
+              title={t("Air")}
+              subtitle=""
               badge={pricingType}
             />
 
             <ShippingOption
               active={mode === 'OTHER'}
-              title="Other"
-              subtitle="/ 其他"
+              title={t("Other")}
+              subtitle=""
               badge={pricingType}
             />
           </div>
@@ -518,7 +549,7 @@ export default function InvoicePrintView() {
           {/* INVOICE NUMBER / ABA */}
           <div className="hfl-bank-box">
             <div className="hfl-invoice-label">
-              INVOICE NUMBER:
+              {t("INVOICE NUMBER")}:
             </div>
 
             <strong className="hfl-invoice-number">
@@ -531,13 +562,13 @@ export default function InvoicePrintView() {
 
             <div className="hfl-bank-row">
               <div className="hfl-bank-details">
-                <span>A/C Number:</span>
+                <span>{t("A/C Number")}:</span>
 
                 <strong className="hfl-account-number">
                   {bankAccount || '—'}
                 </strong>
 
-                <span>Account Name:</span>
+                <span>{t("Account Name")}:</span>
 
                 <strong className="hfl-account-name">
                   {bankName || '—'}
@@ -568,57 +599,43 @@ export default function InvoicePrintView() {
           <thead>
             <tr>
               <th>
-                ល.រ
-                <br />
-                NO
+                {t("NO")}
               </th>
 
               <th>
-                លេខទំនិញ
-                <br />
-                Tracking No.
+                {t("Tracking No.")}
               </th>
 
               <th>
-                លេខកុងតឺន័រ / 运单
-                <br />
-                China Waybill
+                {t("China Waybill")}
               </th>
 
               <th>
-                ឈ្មោះទំនិញ
-                <br />
-                Description
+                {t("Description")}
               </th>
 
               <th>
-                ចំនួន
-                <br />
-                Qty
+                {t("Qty")}
               </th>
 
               <th>
-                ទំហំ
+                {t("Volume")}
                 <br />
                 CBM
               </th>
 
               <th>
-                ទម្ងន់
+                {t("Weight")}
                 <br />
                 KG
               </th>
 
               <th>
-                តម្លៃ
-                <br />
-                Rate
+                {t("Rate")}
               </th>
 
               <th>
-                សរុប
-                <br />
-                Amount
+                {t("Amount")}
               </th>
             </tr>
           </thead>
@@ -704,10 +721,19 @@ export default function InvoicePrintView() {
           {/* TERMS */}
           <div className="hfl-terms">
             <strong>
-              ⚒ លក្ខខណ្ឌ / 条款及说明
+              ⚒ {t("Terms & Conditions")}
             </strong>
 
-            <p>
+            {language === "en" ? (
+              <>
+                <p><b>Note:</b> Before receiving the goods, please check their weight, volume and price carefully. Once receipt has been signed, the company is not responsible for unreported shortages.</p>
+                <p>Note: Before receiving the goods, please carefully check their weight, volume and price. Verify the goods against the invoice before signing for receipt.</p>
+                <p>The company is not responsible for fragile or damage-prone goods that have not been properly packed.</p>
+                <p>The company accepts no responsibility for damage to fragile or damage-prone goods caused by improper packaging.</p>
+              </>
+            ) : (
+              <>
+<p>
               <b>ចំណាំ៖</b> មុនទទួលទំនិញ សូមពិនិត្យទម្ងន់
               ទំហំ និងតម្លៃឱ្យបានត្រឹមត្រូវ។
               ទំនិញដែលបានចុះហត្ថលេខាទទួលរួច
@@ -729,6 +755,8 @@ export default function InvoicePrintView() {
               公司不对包装不当造成的易碎、
               易损货物损坏承担责任。
             </p>
+              </>
+            )}
           </div>
 
           {/* FEES */}
@@ -739,7 +767,7 @@ export default function InvoicePrintView() {
                   key={`${fee.description}-${i}`}
                 >
                   <span>
-                    {text(HFL_FEE_LABELS[fee.description] || fee.description)}
+                    {displayFeeLabel(fee.description)}
                   </span>
 
                   <strong>
@@ -751,7 +779,7 @@ export default function InvoicePrintView() {
               {discount > 0 && (
                 <div>
                   <span>
-                    Discount / 折扣
+                    {t("Discount")}
                   </span>
 
                   <strong>
@@ -763,7 +791,7 @@ export default function InvoicePrintView() {
               {tax > 0 && (
                 <div>
                   <span>
-                    Tax / 税
+                    {t("Tax")}
                   </span>
 
                   <strong>
@@ -777,7 +805,7 @@ export default function InvoicePrintView() {
                 tax === 0 && (
                   <div>
                     <span>
-                      Shipping / 运费
+                      {t("Shipping")}
                     </span>
 
                     <strong>
@@ -793,7 +821,7 @@ export default function InvoicePrintView() {
             {/* GRAND TOTAL */}
             <div className="hfl-grand">
               <span>
-                តម្លៃបង់ប្រាក់សរុប / 合计
+                {t("Total Payable")}
               </span>
 
               <strong>
@@ -810,33 +838,32 @@ export default function InvoicePrintView() {
         <section className="hfl-signatures">
           <div>
             <strong>
-              អ្នកចេញវិក្កយបត្រ / 制单人
+              {t("Invoice Issued By")}
             </strong>
 
             <div className="sign-line" />
 
             <span>
-              Date: ____ / ____ / ______
+              {t("Date")}: ____ / ____ / ______
             </span>
           </div>
 
           <div>
             <strong>
-              ហត្ថលេខាអតិថិជន / 客户签收
+              {t("Customer Signature")}
             </strong>
 
             <div className="sign-line" />
 
             <span>
-              Date: ____ / ____ / ______
+              {t("Date")}: ____ / ____ / ______
             </span>
           </div>
         </section>
 
         {/* FOOTER */}
         <footer className="hfl-print-footer">
-          វិក្កយបត្រផ្លូវការ HFL Logistics —
-          សូមរក្សាទុកសម្រាប់ជាឯកសារយោង
+          {t("Official HFL Logistics invoice — Please keep for your records.")}
         </footer>
       </main>
     </div>
