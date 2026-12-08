@@ -2,7 +2,7 @@
   "name": "hfl/logistics-backend",
   "type": "project",
   "require": {
-    "php": "^8.4",
+    "php": "^8.4.1",
     "ext-intl": "*",
     "laravel/framework": "^12.0",
     "laravel/sanctum": "^4.0",
