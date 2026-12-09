@@ -11,6 +11,13 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // Never initialize development accounts or test data in production.
+        if (!app()->environment(['local', 'testing'])) {
+            throw new \LogicException(
+                'Development seeders are allowed only in local or testing environments.'
+            );
+        }
+
         User::firstOrCreate(
             ['email' => 'admin@hfl-logistics.com'],
             [

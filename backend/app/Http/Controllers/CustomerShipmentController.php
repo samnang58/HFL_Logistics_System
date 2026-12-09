@@ -15,7 +15,15 @@ class CustomerShipmentController extends ApiController
     {
         $customer = $request->user();
 
-        $filter = $request->query('filter', 'all');
+        $validated = $request->validate([
+            'filter' => [
+                'nullable',
+                'string',
+                'in:all,china_warehouse,in_transit,arrived_kh',
+            ],
+        ]);
+
+        $filter = $validated['filter'] ?? 'all';
 
         $query = Package::query()
             ->where('customer_id', $customer->customer_id);
@@ -302,8 +310,8 @@ class CustomerShipmentController extends ApiController
                             'warehouse' =>
                                 $event->warehouse,
 
-                            'note' =>
-                                $event->note,
+                            // Internal staff notes are not customer-facing.
+                            'note' => null,
 
                             'event_at' =>
                                 $event->event_at,
@@ -435,11 +443,11 @@ class CustomerShipmentController extends ApiController
                     'warehouse' =>
                         $event->warehouse,
 
-                    'note' =>
-                        $event->note,
+                    // Do not expose internal free-text notes.
+                    'note' => null,
 
                     'description' =>
-                        $event->note,
+                        $event->status,
 
                     'event_at' =>
                         $event->event_at,
@@ -541,8 +549,7 @@ class CustomerShipmentController extends ApiController
                 ),
 
             'current_description' =>
-                $latestEvent?->note
-                ?? $package->status,
+                $trackingDisplayStatus,
 
             'current_time' =>
                 $latestEvent?->event_at
@@ -623,6 +630,32 @@ class CustomerShipmentController extends ApiController
      */
 
     /**
+     * Scan resolution is unavailable until the mobile API
+     * contract and package ownership rules are verified.
+     */
+    public function resolveScan(Request $request)
+    {
+        return $this->fail(
+            'Customer scanning is not available.',
+            [],
+            501
+        );
+    }
+
+    /**
+     * Recent scan history is unavailable until an
+     * authenticated customer-scoped implementation exists.
+     */
+    public function recentScans(Request $request)
+    {
+        return $this->fail(
+            'Customer scanning is not available.',
+            [],
+            501
+        );
+    }
+
+    /**
      * Booking summary for the authenticated customer.
      */
     public function bookings(Request $request)
@@ -648,7 +681,11 @@ class CustomerShipmentController extends ApiController
         $query = Package::query()
             ->where('customer_id', $customer->customer_id);
 
-        $search = trim((string) $request->query('search', ''));
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $search = trim($validated['search'] ?? '');
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {

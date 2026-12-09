@@ -19,3 +19,41 @@ storage/framework/views/*
 
 .DS_Store
 *.log
+
+# HFL production build context protection
+
+# Environment secrets
+**/.env
+**/.env.*
+
+# Database backups and dumps
+backups/
+**/backups/**
+dumps/
+**/dumps/**
+
+# Runtime customer files
+storage/app/private/**
+storage/app/public/**
+public/uploads/**
+storage/logs/**
+
+# Obsolete source backups
+**/*.bak
+**/*.bak-*
+**/*.bak.*
+**/*.backup
+**/*.backup-*
+**/*.backup.*
+**/*.avatar-backup
+**/*.before-*
+**/*.before.*
+**/*.old
+**/*.old-*
+**/*.old.*
+**/*.orig
+**/*.save
+
+# Git repository metadata
+.git
+**/.git

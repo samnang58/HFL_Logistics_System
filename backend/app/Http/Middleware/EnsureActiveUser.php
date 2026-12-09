@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,6 +17,12 @@ class EnsureActiveUser
             return response()->json([
                 'message' => 'Unauthenticated.',
             ], 401);
+        }
+
+        if (!$user instanceof User) {
+            return response()->json([
+                'message' => 'Staff authentication required.',
+            ], 403);
         }
 
         if (!$user->is_active) {

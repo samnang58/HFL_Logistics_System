@@ -174,7 +174,7 @@ class PackageController extends CrudController
 
         $request->validate([
             'images' => 'required|array|min:1|max:10',
-            'images.*' => 'file|mimes:jpg,jpeg,png,webp|max:5120',
+            'images.*' => 'file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=6000,max_height=6000',
         ], [
             'images.*.mimes' => 'Only JPG, PNG or WEBP photos are allowed.',
             'images.*.max' => 'Each photo must be 5 MB or smaller.',
@@ -216,7 +216,19 @@ class PackageController extends CrudController
             return $this->fail('This photo is not an uploaded photo of the package.', [], 404);
         }
 
-        $file = public_path('uploads/package-images/' . $package->id . '/' . basename($data['url']));
+        $pattern = '~\A/uploads/package-images/'
+            . preg_quote((string) $package->id, '~')
+            . '/[a-z0-9]{16}\.(?:jpg|jpeg|png|webp)\z~';
+
+        if (preg_match($pattern, $data['url']) !== 1) {
+            return $this->fail(
+                'This photo is not an uploaded photo of the package.',
+                [],
+                404
+            );
+        }
+
+        $file = public_path(ltrim($data['url'], '/'));
         if (is_file($file)) {
             @unlink($file);
         }

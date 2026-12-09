@@ -25,6 +25,12 @@ class EnsureCustomerAccount
             ], 403);
         }
 
+        if (!$customer->hasUsableCustomerId()) {
+            return response()->json([
+                'message' => 'Customer account is unavailable.',
+            ], 403);
+        }
+
         return $next($request);
     }
 }

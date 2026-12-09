@@ -9,6 +9,13 @@ class TestDataSeeder extends Seeder
 {
     public function run(): void
     {
+        // Never initialize development accounts or test data in production.
+        if (!app()->environment(['local', 'testing'])) {
+            throw new \LogicException(
+                'Development seeders are allowed only in local or testing environments.'
+            );
+        }
+
         $customerId = 'HFLTEST00001';
 
         // Stop safely if any identifier from this dataset already exists.

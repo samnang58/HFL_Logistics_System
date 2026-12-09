@@ -16,8 +16,8 @@ class CleanChinaMockData extends Command
 
     public function handle(): int
     {
-        if (app()->environment('production')) {
-            $this->error('Refusing to run in production.');
+        if (!app()->environment(['local', 'testing'])) {
+            $this->error('Mock cleanup is allowed only in local or testing environments.');
             return self::FAILURE;
         }
 
@@ -55,8 +55,15 @@ class CleanChinaMockData extends Command
             Package::whereIn('id', $packageIds)->delete();
 
             // Only remove fake customers that no longer own any package.
-            foreach ($customers as $customer) {
-                if (!Package::where('customer_id', $customer->customer_id)->exists()) {
+            foreach ($customers as $candidate) {
+                $customer = Customer::whereKey($candidate->id)
+                    ->where('full_name', 'like', 'Fake Customer %')
+                    ->where('customer_id', 'like', 'HFL001%')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($customer && !Package::where('customer_id', $customer->customer_id)->exists()) {
+                    $customer->tokens()->delete();
                     $customer->delete();
                 }
             }

@@ -8,6 +8,17 @@ use Illuminate\Support\Facades\Storage;
 
 class StaffAvatarController extends ApiController
 {
+    /**
+     * Read and delete only files in the flat staff avatar namespace.
+     */
+    private function isAvatarPath(string $path): bool
+    {
+        return preg_match(
+            '/\Astaff-avatars\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/i',
+            $path
+        ) === 1;
+    }
+
     private function activeStaff(Request $request): User
     {
         $user = $request->user();
@@ -21,7 +32,7 @@ class StaffAvatarController extends ApiController
         $staff = User::findOrFail($id);
         $path = (string) ($staff->avatar_path ?? '');
 
-        if (!preg_match('/\Astaff-avatars\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/i', $path) || !Storage::disk('local')->exists($path)) {
+        if (!$this->isAvatarPath($path) || !Storage::disk('local')->exists($path)) {
             abort(404);
         }
 
@@ -68,7 +79,7 @@ class StaffAvatarController extends ApiController
             throw $e;
         }
 
-        if ($oldPath && $oldPath !== $newPath && str_starts_with($oldPath, 'staff-avatars/')) {
+        if ($oldPath && $oldPath !== $newPath && $this->isAvatarPath($oldPath)) {
             Storage::disk('local')->delete($oldPath);
         }
 

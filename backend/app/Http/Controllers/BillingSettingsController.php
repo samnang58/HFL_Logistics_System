@@ -34,17 +34,58 @@ class BillingSettingsController extends ApiController
         $dir = public_path('assets');
         File::ensureDirectoryExists($dir);
 
-        // Keep the original uploaded image bytes and extension. The QR is never
-        // generated, redrawn, recolored, cropped, or otherwise transformed.
-        foreach ($this->allowedExtensions as $ext) {
-            $old = $dir . '/aba-khqr.' . $ext;
-            if (File::exists($old)) {
-                File::delete($old);
+        // Preserve the original uploaded image bytes.
+        // Stage the replacement before touching existing payment images.
+        $filename = 'aba-khqr.' . $extension;
+        $destination = $dir . '/' . $filename;
+
+        $stagedName = '.aba-khqr-'
+            . bin2hex(random_bytes(16))
+            . '.tmp';
+
+        $stagedPath = $dir . '/' . $stagedName;
+
+        try {
+            $file->move($dir, $stagedName);
+
+            if (
+                !File::isFile($stagedPath)
+                || File::isDirectory($destination)
+                || !File::move($stagedPath, $destination)
+            ) {
+                throw new \RuntimeException(
+                    'Unable to publish replacement QR image.'
+                );
+            }
+        } catch (\Throwable $e) {
+            return $this->fail(
+                'Unable to save the replacement QR image.',
+                [],
+                500
+            );
+        } finally {
+            if (File::isFile($stagedPath)) {
+                File::delete($stagedPath);
             }
         }
 
-        $filename = 'aba-khqr.' . $extension;
-        $file->move($dir, $filename);
+        // The new image is now published.
+        // Remove obsolete formats, never the replacement itself.
+        foreach ($this->allowedExtensions as $ext) {
+            if ($ext === $extension) {
+                continue;
+            }
+
+            $old = $dir . '/aba-khqr.' . $ext;
+
+            if (File::exists($old) && !File::delete($old)) {
+                return $this->fail(
+                    'Replacement QR saved, but old image cleanup failed.',
+                    [],
+                    500
+                );
+            }
+        }
 
         return $this->ok([
             'aba_khqr_url' => $this->assetUrl($request, true),

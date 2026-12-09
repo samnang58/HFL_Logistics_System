@@ -8,22 +8,70 @@ use Illuminate\Support\Facades\Hash;
 
 class CustomerAuthController extends ApiController
 {
+    /**
+     * Expose only approved customer-facing profile fields.
+     * Internal staff and integration fields remain private.
+     */
+    private function customerProfile(Customer $customer): array
+    {
+        return $customer->only([
+            'id',
+            'customer_id',
+            'customer_code',
+            'username',
+            'full_name',
+            'company_name',
+            'phone',
+            'telegram',
+            'email',
+            'address',
+            'province',
+            'status',
+            'registration_date',
+            'avatar_url',
+        ]);
+    }
+
     public function login(Request $request)
     {
         $data = $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
+            'username' => 'required|string|max:50',
+            'password' => 'required|string|max:100',
         ]);
 
-        $customer = Customer::where('username', $data['username'])
+        // Never select an arbitrary account when a login
+        // identifier matches more than one customer.
+        $matches = Customer::where('username', $data['username'])
             ->orWhere('customer_id', $data['username'])
-            ->first();
+            ->limit(2)
+            ->get();
 
-        if (!$customer || empty($customer->password)) {
+        if ($matches->count() !== 1) {
             return $this->fail('Invalid credentials', [], 401);
         }
 
-        if (!Hash::check($data['password'], $customer->password)) {
+        $customer = $matches->first();
+
+        if (
+            !$customer ||
+            !$customer->hasUsableCustomerId() ||
+            empty($customer->password)
+        ) {
+            return $this->fail('Invalid credentials', [], 401);
+        }
+
+        try {
+            $passwordMatches = Hash::check(
+                $data['password'],
+                $customer->password
+            );
+        } catch (\RuntimeException $exception) {
+            // Reject unsupported or malformed stored password hashes.
+            // Never fall back to plaintext or weaker hash verification.
+            return $this->fail('Invalid credentials', [], 401);
+        }
+
+        if (!$passwordMatches) {
             return $this->fail('Invalid credentials', [], 401);
         }
 
@@ -39,13 +87,13 @@ class CustomerAuthController extends ApiController
 
         return $this->ok([
             'token' => $token,
-            'customer' => $customer,
+            'customer' => $this->customerProfile($customer),
         ], 'Customer login successful');
     }
 
     public function me(Request $request)
     {
-        return $this->ok($request->user());
+        return $this->ok($this->customerProfile($request->user()));
     }
 
     public function uploadAvatar(Request $request)
@@ -62,7 +110,7 @@ class CustomerAuthController extends ApiController
 
         return $this->ok([
             'avatar_url' => $customer->avatar_url,
-            'customer' => $customer->fresh(),
+            'customer' => $this->customerProfile($customer->fresh()),
         ], 'Profile photo updated successfully');
     }
 

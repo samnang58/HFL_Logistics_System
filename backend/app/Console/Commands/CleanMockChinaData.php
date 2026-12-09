@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Customer;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -13,6 +14,11 @@ class CleanMockChinaData extends Command
 
     public function handle(): int
     {
+        if (!app()->environment(['local', 'testing'])) {
+            $this->error('Mock cleanup is allowed only in local or testing environments.');
+            return self::FAILURE;
+        }
+
         if (DB::connection()->getDatabaseName() !== 'hfl_logistics_clean') {
             $this->error('Stopped: Laravel is not connected to hfl_logistics_clean.');
             return self::FAILURE;
@@ -93,7 +99,15 @@ class CleanMockChinaData extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($packageIds, $containerIds, $shipmentIds): void {
+        DB::transaction(function () use ($packageIds, $containerIds, $shipmentIds, $expected): void {
+            $mockCustomers = Customer::where('full_name', 'like', 'Mock Customer %')
+                ->lockForUpdate()
+                ->get(['id']);
+
+            if ($mockCustomers->count() !== $expected['customers']) {
+                throw new \RuntimeException('Mock customer count changed. Cleanup cancelled.');
+            }
+
             DB::table('container_packages')->whereIn('package_id', $packageIds)->delete();
             DB::table('container_tracking_events')->whereIn('container_id', $containerIds)->delete();
             DB::table('tracking_events')->whereIn('package_id', $packageIds)->delete();
@@ -101,7 +115,13 @@ class CleanMockChinaData extends Command
             DB::table('packages')->whereIn('id', $packageIds)->delete();
             DB::table('containers')->whereIn('id', $containerIds)->delete();
             DB::table('shipments')->whereIn('id', $shipmentIds)->delete();
-            DB::table('customers')->where('full_name', 'like', 'Mock Customer %')->delete();
+            foreach ($mockCustomers as $customer) {
+                $customer->tokens()->delete();
+            }
+
+            DB::table('customers')
+                ->whereIn('id', $mockCustomers->modelKeys())
+                ->delete();
         });
 
         $this->info('Mock data deleted. Users and database schema were not modified.');

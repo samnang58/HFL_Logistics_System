@@ -248,6 +248,13 @@ class UserController extends ApiController
             'required',
             'string',
             'min:8',
+            static function ($attribute, $value, $fail): void {
+                if (is_string($value) && (
+                    strlen($value) > 72 || str_contains($value, "\0")
+                )) {
+                    $fail('The password must not exceed 72 bytes or contain null bytes.');
+                }
+            },
         ];
 
         $data = $request->validate($rules);
@@ -305,12 +312,11 @@ class UserController extends ApiController
         // The allowed role list intentionally excludes Super Admin.
 
         DB::transaction(function () use ($user, $data) {
-            $wasActive = (bool) $user->is_active;
-
             $user->update($data);
 
-            // Revoke existing sessions when a staff account is disabled.
-            if ($wasActive && !$user->is_active) {
+            // Revoke sessions on both deactivation and reactivation.
+            // Reactivation must never restore a legacy staff session.
+            if ($user->wasChanged('is_active')) {
                 $user->tokens()->delete();
             }
         });
@@ -328,6 +334,13 @@ class UserController extends ApiController
                 'required',
                 'string',
                 'min:8',
+                static function ($attribute, $value, $fail): void {
+                    if (is_string($value) && (
+                        strlen($value) > 72 || str_contains($value, "\0")
+                    )) {
+                        $fail('The password must not exceed 72 bytes or contain null bytes.');
+                    }
+                },
             ],
         ]);
 
