@@ -1,6 +1,12 @@
 <?php
 
 return [
+    // Keep API and CLI queue admission disabled until deployment is ready.
+    'background_submission_enabled' => env(
+        'CHINA_WAYBILL_BACKGROUND_SUBMISSION_ENABLED',
+        false
+    ),
+
     // Real API access requires explicit real mode and credentials.
     // The separate package synchronization flag remains independent.
     'mode' => env('CHINA_API_MODE', 'disabled'),

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\PackageController;
+use App\Services\ChinaWayBillPackageImportService;
 use App\Services\ChinaWayBillService;
 use Mockery;
 use ReflectionMethod;
@@ -31,12 +31,12 @@ class ChinaClassificationMappingTest extends TestCase
         ], $fields);
 
         $method = new ReflectionMethod(
-            PackageController::class,
+            ChinaWayBillPackageImportService::class,
             'mapChinaPackage'
         );
 
         $data = $method->invoke(
-            app(PackageController::class),
+            app(ChinaWayBillPackageImportService::class),
             $row,
             null
         );

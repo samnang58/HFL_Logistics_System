@@ -264,6 +264,14 @@ Route::prefix('v1')->group(function () {
         ])->middleware('permission:packages.manage')
             ->middleware('throttle:hfl-china-sync');
 
+        Route::get('/china-sync/runs/{id}', [
+            \App\Http\Controllers\ChinaWayBillRunController::class,
+            'show',
+        ])->whereUuid('id')
+            ->middleware('permission:packages.manage')
+            ->middleware('throttle:hfl-china-run-status');
+
+
         /*
         |--------------------------------------------------------------------------
         | China Sync

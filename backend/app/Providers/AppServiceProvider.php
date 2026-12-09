@@ -10,10 +10,37 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+
+        $this->app->bind(
+            \App\Services\ChinaWayBillRunImporter::class,
+            \App\Services\ChinaWayBillBackgroundImporter::class
+        );
+
     }
 
     public function boot(): void
     {
+
+        \Illuminate\Support\Facades\RateLimiter::for(
+            'hfl-china-run-status',
+            static function (\Illuminate\Http\Request $request) {
+                $user = $request->user();
+
+                if (!$user instanceof \App\Models\User) {
+                    abort(403);
+                }
+
+                $key = hash_hmac(
+                    'sha256',
+                    'china-run-status:' . $user->getKey(),
+                    (string) config('app.key')
+                );
+
+                return \Illuminate\Cache\RateLimiting\Limit::perMinute(30)
+                    ->by($key);
+            }
+        );
+
 
         // Use explicit model identity instead of getAuthIdentifier().
         // Customer accounts use Eloquent models with Sanctum tokens.

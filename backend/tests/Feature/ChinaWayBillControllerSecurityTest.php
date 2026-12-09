@@ -38,6 +38,7 @@ class ChinaWayBillControllerSecurityTest extends TestCase
             'china_waybill.token' => 'synthetic-controller-token',
             'china_waybill.max_attempts' => 1,
             'hfl_erpnext_auto.china_sync_enabled' => true,
+            'china_waybill.background_submission_enabled' => true,
         ]);
 
         $staff = User::create([
@@ -183,13 +184,38 @@ class ChinaWayBillControllerSecurityTest extends TestCase
             $service
         );
 
-        $response = $this->postJson(self::SYNC, [])
-            ->assertUnprocessable()
-            ->assertJsonPath('success', false)
-            ->assertJsonPath(
-                'message',
-                'China API synchronization failed.'
+        $accepted = $this->postJson(self::SYNC, [])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'queued');
+
+        Http::assertNothingSent();
+
+        $this->assertDatabaseCount('package_sync_logs', 0);
+
+        $job = \Illuminate\Support\Facades\Queue::connection(
+            'china-waybills'
+        )->pop('china-waybills');
+
+        $this->assertNotNull($job);
+
+        try {
+            $job->fire();
+            $this->fail('Expected queued synchronization failure.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(
+                'China synchronization execution failed.',
+                $e->getMessage()
             );
+
+            $this->assertNull($e->getPrevious());
+        }
+
+        $response = $this->getJson(
+            '/api/v1/china-sync/runs/' . $accepted->json('data.id')
+        )->assertOk()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.failure_code', 'import_failed')
+            ->assertJsonPath('data.result', null);
 
         $this->assertStringNotContainsString(
             self::SECRET,
@@ -230,13 +256,32 @@ class ChinaWayBillControllerSecurityTest extends TestCase
         ]);
 
         // A row without a waybill number must fail import.
-        $response = $this->postJson(self::SYNC, [])
-            ->assertOk()
-            ->assertJsonPath('data.failed', 1)
-            ->assertJsonPath(
-                'data.errors.0',
-                'China package row could not be imported.'
-            );
+        $accepted = $this->postJson(self::SYNC, [])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'queued');
+
+        Http::assertNothingSent();
+
+        $job = \Illuminate\Support\Facades\Queue::connection(
+            'china-waybills'
+        )->pop('china-waybills');
+
+        $this->assertNotNull($job);
+
+        $job->fire();
+
+        $response = $this->getJson(
+            '/api/v1/china-sync/runs/' . $accepted->json('data.id')
+        )->assertOk()
+            ->assertJsonPath('data.status', 'failed')
+            ->assertJsonPath('data.failure_code', 'all_rows_failed')
+            ->assertJsonPath('data.result.failed', 1)
+            ->assertJsonMissingPath('data.result.errors');
+
+        $this->assertSame(
+            ['China package row could not be imported.'],
+            PackageSyncLog::firstOrFail()->errors
+        );
 
         $this->assertStringNotContainsString(
             self::SECRET,
@@ -245,7 +290,7 @@ class ChinaWayBillControllerSecurityTest extends TestCase
 
         $this->assertDatabaseHas('package_sync_logs', [
             'source' => 'china_api',
-            'status' => 'partial',
+            'status' => 'failed',
             'failed_count' => 1,
         ]);
 

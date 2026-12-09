@@ -20,6 +20,10 @@ class ChinaWayBillSyncTest extends TestCase
     {
         // Enable China sync only inside this isolated test.
         config()->set('hfl_erpnext_auto.china_sync_enabled', true);
+        config([
+            'china_waybill.mode' => 'real',
+            'china_waybill.background_submission_enabled' => true,
+        ]);
 
         // Authenticate an Admin in the isolated test database.
         $user = User::create([
@@ -38,7 +42,14 @@ class ChinaWayBillSyncTest extends TestCase
             function (MockInterface $mock): void {
                 $mock->shouldReceive('queryAll')
                     ->once()
-                    ->with(null, null, null)
+                    ->with(
+                        null,
+                        null,
+                        null,
+                        \Mockery::type(
+                            \App\Services\ChinaWayBillImportBudget::class
+                        )
+                    )
                     ->andReturn([
                         'rows' => [
                             [
@@ -89,7 +100,27 @@ class ChinaWayBillSyncTest extends TestCase
         // Step 1: sync the fake China waybill.
         $syncResponse = $this->postJson('/api/v1/packages/sync-china');
 
-        $syncResponse->assertSuccessful();
+        $syncResponse->assertStatus(202)
+            ->assertJsonPath('data.status', 'queued');
+
+        $this->assertDatabaseCount('packages', 0);
+
+        $job = \Illuminate\Support\Facades\Queue::connection(
+            'china-waybills'
+        )->pop('china-waybills');
+
+        $this->assertNotNull($job);
+
+        $job->fire();
+
+        $this->getJson(
+            '/api/v1/china-sync/runs/' .
+            $syncResponse->json('data.id')
+        )->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.result.created', 1);
+
+        $this->assertDatabaseCount('jobs', 0);
 
         $package = Package::where(
             'china_waybill_number',

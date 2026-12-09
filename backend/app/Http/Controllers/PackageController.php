@@ -393,69 +393,7 @@ class PackageController extends CrudController
         string $origin,
         string $destination
     ): ?Pricing {
-        $today = now()->toDateString();
-
-        $normalize = static function (?string $value): string {
-            $value = trim(strtolower((string) $value));
-            $value = str_replace([',', '-', '_', '/'], ' ', $value);
-            $value = preg_replace('/\s+/', ' ', $value);
-            $value = preg_replace('/\s+warehouse$/', '', $value);
-            $value = preg_replace('/\s+china$/', '', $value);
-            return trim($value);
-        };
-
-        // HFL has many China origins, but one final Cambodia warehouse.
-        // Pricing therefore matches by Origin + Shipping Mode + Pricing Type,
-        // while destination labels are normalized to the same Cambodia warehouse.
-        $normalizeDestination = static function (?string $value) use ($normalize): string {
-            $v = $normalize($value);
-            if ($v === '') return '';
-            if (in_array($v, [
-                'cambodia',
-                'cambodia warehouse',
-                'phnom penh',
-                'phnom penh warehouse',
-                'phnom penh cambodia',
-                'phnom penh cambodia warehouse',
-            ], true)) {
-                return 'cambodia warehouse';
-            }
-            return $v;
-        };
-
-        $normalizedOrigin = $normalize($origin);
-        $normalizedDestination = $normalizeDestination($destination);
-
-        $base = Pricing::query()
-            ->where('shipping_mode', strtoupper(trim($shippingMode)))
-            ->where('pricing_type', strtoupper(trim($pricingType)))
-            ->where('status', 'Active')
-            ->where(function ($query) use ($today) {
-                $query->whereNull('effective_date')
-                    ->orWhereDate('effective_date', '<=', $today);
-            })
-            ->where(function ($query) use ($today) {
-                $query->whereNull('expiry_date')
-                    ->orWhereDate('expiry_date', '>=', $today);
-            })
-            ->orderByDesc('effective_date')
-            ->orderByDesc('id');
-
-        $candidates = $base->get();
-
-        // 1) Exact Origin + normalized Cambodia destination.
-        $exact = $candidates->first(function ($pricing) use ($normalize, $normalizeDestination, $normalizedOrigin, $normalizedDestination) {
-            return $normalize($pricing->origin) === $normalizedOrigin
-                && $normalizeDestination($pricing->destination) === $normalizedDestination;
-        });
-        if ($exact) return $exact;
-
-        // 2) Generic China rule is allowed only when explicitly configured.
-        $genericOrigins = ['china', 'all china', 'china warehouses'];
-        return $candidates->first(function ($pricing) use ($normalize, $normalizeDestination, $normalizedDestination, $genericOrigins) {
-            return in_array($normalize($pricing->origin), $genericOrigins, true)
-                && $normalizeDestination($pricing->destination) === $normalizedDestination;
-        });
+        return app(\App\Services\PackagePricingService::class)->findActivePricingForPackage(...func_get_args());
     }
 
     /**
@@ -652,10 +590,26 @@ class PackageController extends CrudController
      */
     public function syncChina(Request $request)
     {
-        // Fail closed for API, frontend and manual China sync.
-        if (!config('hfl_erpnext_auto.china_sync_enabled', false)) {
+        $user = $request->user();
+
+        if (
+            !$user instanceof \App\Models\User ||
+            !$user->is_active ||
+            !$user->hasPermission('packages.manage')
+        ) {
             return $this->fail(
-                'China sync is temporarily disabled while ERPNext data protection is active.',
+                'China synchronization is not authorized.',
+                [],
+                403
+            );
+        }
+
+        if (
+            config('china_waybill.background_submission_enabled') !== true ||
+            !\App\Services\ChinaWayBillSubmissionService::integrationEnabled()
+        ) {
+            return $this->fail(
+                'China synchronization is currently disabled.',
                 [],
                 503
             );
@@ -676,124 +630,40 @@ class PackageController extends CrudController
             ]);
         }
 
-        $started = now();
         try {
-            $result = app(ChinaWayBillService::class)->queryAll(
-                $filters['inside_no'] ?? null,
-                $filters['date_from'] ?? null,
-                $filters['date_to'] ?? null
+            $run = app(
+                \App\Services\ChinaWayBillSubmissionService::class
+            )->submit(
+                $filters,
+                'api',
+                (int) $user->getKey()
             );
-            $rows = $result['rows'];
-            // Helps identify the real image field name used by the China API.
-            \Log::info('China API sample row keys', ['keys' => array_keys($rows[0] ?? [])]);
-            $created = 0; $updated = 0; $duplicates = 0; $failed = 0; $containers = 0; $containerPackages = 0; $errors = [];
-
-            DB::transaction(function () use ($rows, &$created, &$updated, &$duplicates, &$failed, &$containers, &$containerPackages, &$errors) {
-                foreach ($rows as $row) {
-                    try {
-                        $tracking = trim((string)($row['Number'] ?? $row['tracking_number'] ?? $row['trackingNumber'] ?? $row['tracking'] ?? ''));
-                        if ($tracking === '') throw new \RuntimeException('Missing China waybill Number.');
-
-                        $customerId = trim((string)($row['CustomerNumber'] ?? $row['CustomerId'] ?? $row['customer_id'] ?? ''));
-                        if ($customerId === '') {
-                            $nextCustomer = ((int) Customer::where('customer_id', 'like', 'HFL%')->count()) + 1;
-                            do {
-                                $customerId = 'HFL' . str_pad((string) $nextCustomer, 5, '0', STR_PAD_LEFT);
-                                $nextCustomer++;
-                            } while (Customer::where('customer_id', $customerId)->exists());
-                        }
-                        $customerName = trim((string)($row['CustomerName'] ?? $row['customer_name'] ?? '')) ?: $customerId;
-                        Customer::firstOrCreate(['customer_id'=>$customerId], [
-                            'full_name'=>$customerName,
-                            'company_name'=>$customerName,
-                            'status'=>'Active',
-                            'registration_date'=>now()->toDateString(),
-                        ]);
-
-                        $insideNo = trim((string)($row['InsideNO'] ?? $row['ExternalNO'] ?? ''));
-                        $existing = Package::where('china_waybill_number', $tracking)
-                            ->orWhere('tracking_number', $tracking)
-                            ->first();
-                        $data = $this->mapChinaPackage($row, $existing);
-                        $data['customer_id'] = $customerId;
-                        $data['customer_name'] = $customerName;
-                        // Number from China is the original delivery/courier tracking.
-                        // Never overwrite an existing HFL tracking number.
-                        $data['tracking_number'] = $existing?->tracking_number;
-                        $data['china_waybill_number'] = $tracking;
-                        $data = $this->calculateAndApplyPricing($data);
-                        if ($existing) {
-                            $existing->update($data);
-                            $package = $existing->fresh();
-                            $updated++; $duplicates++;
-                        } else {
-                            $data['package_id']='TMP-PKG-'.(string) \Illuminate\Support\Str::uuid();
-                            $package=Package::create($data);
-                            $package->package_id='PKG-'.str_pad((string)$package->id,6,'0',STR_PAD_LEFT);
-                            $package->code=$package->code ?: 'HFL-'.str_pad((string)$package->id,6,'0',STR_PAD_LEFT);
-                            $package->save();
-                            TrackingEvent::create([
-                                'tracking_number'=>$package->tracking_number ?: $package->china_waybill_number,
-                                'package_id'=>$package->id,
-                                'status'=>$package->status ?: 'Received at China Warehouse',
-                                'location'=>$package->from_warehouse ?: 'China Warehouse',
-                                'staff_name'=>'China API','note'=>'Imported from China API','event_at'=>now(),
-                            ]);
-                            $created++;
-                        }
-
-                        if ($insideNo !== '') {
-                            $container = Container::firstOrCreate(['container_number'=>$insideNo], [
-                                'container_type'=>config('china_waybill.defaults.container_type'),
-                                'shipping_mode'=>$package->shipping_mode ?: config('china_waybill.defaults.shipping_mode'),
-                                'origin'=>$package->from_warehouse ?: config('china_waybill.defaults.origin'),
-                                'destination'=>$package->to_warehouse ?: config('china_waybill.defaults.destination'),
-                                'current_location'=>config('china_waybill.defaults.location'),
-                                'status'=>config('china_waybill.defaults.container_status'),
-                            ]);
-                            if ($container->wasRecentlyCreated) {
-                                $containers++;
-                                \App\Models\ContainerTrackingEvent::create([
-                                    'container_id'=>$container->id,
-                                    'location'=>$container->current_location ?: 'China Warehouse',
-                                    'status'=>$container->status ?: 'Loading',
-                                    'event_date'=>now(),
-                                    'remarks'=>'Container discovered from China API',
-                                ]);
-                            }
-                            if (!$container->packages()->where('packages.id',$package->id)->exists()) {
-                                $container->packages()->attach($package->id, ['loaded_at'=>now()]);
-                                $containerPackages++;
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        $failed++;
-                        $errors[] = 'China package row could not be imported.';
-                    }
-                }
-            });
-
-            $status = $failed ? 'partial' : 'success';
-            PackageSyncLog::create([
-                'source'=>'china_api','status'=>$status,'received'=>count($rows),'created_count'=>$created,
-                'updated_count'=>$updated,'duplicate_count'=>$duplicates,'failed_count'=>$failed,
-                'message'=>(app(ChinaWayBillService::class)->isMock() ? '[FAKE China API] ' : '').'China packages and containers synchronization completed.','errors'=>$errors,'containers_created'=>$containers,'packages_attached'=>$containerPackages,'synced_at'=>$started,
-            ]);
-            return $this->ok([
-                'received'=>count($rows),'created'=>$created,'updated'=>$updated,'duplicates'=>$duplicates,
-                'failed'=>$failed,'containers_created'=>$containers,'packages_attached'=>$containerPackages,
-                'mode'=>app(ChinaWayBillService::class)->isMock() ? 'mock' : 'real','pages'=>$result['pages'],'reported_count'=>$result['count'],'synced_at'=>$started,'errors'=>$errors,
-            ], 'China package/container sync completed');
+        } catch (
+            \Illuminate\Auth\Access\AuthorizationException |
+            \Illuminate\Validation\ValidationException $e
+        ) {
+            throw $e;
         } catch (\Throwable $e) {
-            PackageSyncLog::create([
-                'source' => 'china_api',
-                'status' => 'failed',
-                'message' => 'China API synchronization failed.',
-                'failed_count' => 1,
-                'synced_at' => $started,
-            ]);
-            return $this->fail('China API synchronization failed.', [], 422);
+            return $this->fail(
+                'China synchronization could not be queued.',
+                [],
+                503
+            )->header('Cache-Control', 'no-store, private');
         }
+
+        if ($run === null) {
+            return $this->fail(
+                'A China synchronization is already active.',
+                [],
+                409
+            )->header('Cache-Control', 'no-store, private');
+        }
+
+        return $this->ok(
+            ChinaWayBillRunController::publicSummary($run),
+            'China synchronization queued.'
+        )->setStatusCode(202)
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /**
@@ -810,354 +680,13 @@ class PackageController extends CrudController
         );
     }
 
-    /**
-     * Map China API package fields to HFL package fields.
-     */
-    private function mapChinaPackage(
-        array $row,
-        ?Package $existing = null
-    ): array {
-        return [
 
-            'code' =>
-                $row['code']
-                ?? $row['package_code']
-                ?? $existing?->code,
-
-            // HFL tracking is created at physical China-warehouse receipt.
-            // Upstream China delivery number is stored separately below.
-            'tracking_number' => $existing?->tracking_number,
-
-            'customer_id' =>
-                $row['customer_id']
-                ?? $row['customerId']
-                ?? $existing?->customer_id,
-
-            'customer_name' =>
-                $row['customer_name']
-                ?? $row['customerName']
-                ?? $existing?->customer_name,
-
-            'supplier' =>
-                $row['supplier']
-                ?? $existing?->supplier,
-
-            'product_name' =>
-                $row['product_name']
-                ?? $row['productName']
-                ?? $row['GoodsName']
-                ?? $row['name']
-                ?? $existing?->product_name,
-
-            'product_category' =>
-                $row['product_category']
-                ?? $row['category']
-                ?? $existing?->product_category,
-
-            'quantity' =>
-                (int) (
-                    $row['quantity']
-                    ?? $existing?->quantity
-                    ?? 0
-                ),
-
-            'shipping_mode' =>
-                $row['shipping_mode']
-                ?? $row['shippingMode']
-                ?? $existing?->shipping_mode
-                ?? 'LAND',
-
-            // STEP 212: Use only explicit source classification.
-            'pricing_type' => (static function () use ($row, $existing): ?string {
-                $type = strtoupper(trim((string) (
-                    $row['pricing_type'] ?? $row['pricingType'] ?? ''
-                )));
-                $category = strtolower(trim((string) (
-                    $row['product_category'] ?? $row['category'] ?? ''
-                )));
-
-                if ($category === 'sensitive') {
-                    // Conflicting source labels require manual review.
-                    return $type === 'GC' ? null : 'SC';
-                }
-
-                if (in_array($type, ['GC', 'SC'], true)) {
-                    return $type;
-                }
-
-                $previous = strtoupper(trim((string) (
-                    $existing?->pricing_type ?? ''
-                )));
-                return in_array($previous, ['GC', 'SC'], true)
-                    ? $previous : null;
-            })(),
-
-            'from_warehouse' =>
-                $row['from_warehouse']
-                ?? $row['warehouse']
-                ?? $existing?->from_warehouse
-                ?? 'China Warehouse',
-
-            'to_warehouse' =>
-                $row['to_warehouse']
-                ?? $existing?->to_warehouse,
-
-            'status' =>
-                $row['status']
-                ?? $existing?->status
-                ?? 'Received at China Warehouse',
-
-            'shipping_date' =>
-                $row['shipping_date']
-                ?? $existing?->shipping_date,
-
-            'eta' =>
-                $row['eta']
-                ?? $existing?->eta,
-
-            'boxes' =>
-                $row['boxes']
-                ?? $existing?->boxes
-                ?? [],
-
-            'total_cbm' => isset($row['CustomerVolume']) ? (float)$row['CustomerVolume'] : ($existing?->total_cbm ?? 0),
-            'box_count' => isset($row['ExpressQTY']) ? (int)$row['ExpressQTY'] : ($existing?->box_count ?? 0),
-            'china_waybill_number' => $row['Number']
-                ?? $row['tracking_number']
-                ?? $row['trackingNumber']
-                ?? $row['tracking']
-                ?? $existing?->china_waybill_number,
-            'china_container_number' => $row['InsideNO'] ?? $row['ExternalNO'] ?? null,
-
-            // Product photos from the China API (keep the old ones if none arrive).
-            'product_images' => (function () use ($row, $existing) {
-                $images = app(ChinaWayBillService::class)->extractImages($row);
-                return !empty($images) ? $images : ($existing?->product_images ?: null);
-            })(),
-
-            'warehouse_location' =>
-                $row['warehouse_location']
-                ?? $row['location']
-                ?? $existing?->warehouse_location,
-
-            'received_at' =>
-                $row['received_at']
-                ?? $existing?->received_at,
-        ];
-    }
 
     /**
      * Calculate CBM / weight and automatically apply active pricing.
      */
     private function calculateAndApplyPricing(array $data): array
     {
-        // Eloquent toArray() may include loaded relationships such as `customer`
-        // and `containers`. Those are not database columns on the packages table
-        // and must never be passed to Package::update().
-        unset($data['customer'], $data['containers']);
-
-        $boxes = $data['boxes'] ?? [];
-
-        $cbm = 0;
-        $weight = 0;
-        $boxCount = 0;
-
-        foreach ($boxes as $box) {
-
-            $length =
-                (float) ($box['length'] ?? 0);
-
-            $width =
-                (float) ($box['width'] ?? 0);
-
-            $height =
-                (float) ($box['height'] ?? 0);
-
-            $quantity =
-                max(
-                    0,
-                    (int) ($box['quantity'] ?? 1)
-                );
-
-            $unit =
-                strtolower(
-                    (string) ($box['unit'] ?? 'cm')
-                );
-
-            if ($unit === 'm') {
-                $factor = 1;
-            } elseif ($unit === 'mm') {
-                $factor = 1000000000;
-            } else {
-                $factor = 1000000;
-            }
-
-            $cbm +=
-                (
-                    $length *
-                    $width *
-                    $height *
-                    $quantity
-                ) / $factor;
-
-            $weight +=
-                (float) ($box['weight'] ?? 0);
-
-            $boxCount += $quantity;
-        }
-
-        $hasDimensions = count($boxes) > 0 && $cbm > 0;
-        if ($hasDimensions) {
-            $data['total_cbm'] = round($cbm, 6);
-            $data['box_count'] = $boxCount;
-        } else {
-            $data['total_cbm'] = round((float)($data['total_cbm'] ?? 0), 6);
-            $data['box_count'] = (int)($data['box_count'] ?? 0);
-        }
-
-        $data['total_weight'] = round($weight > 0 ? $weight : (float)($data['total_weight'] ?? 0), 3);
-
-        /*
-         * Find active pricing from database.
-         *
-         * IMPORTANT:
-         * Pricing is NEVER hard-coded here.
-         */
-        $shippingMode =
-            strtoupper(
-                (string) ($data['shipping_mode'] ?? '')
-            );
-
-        $pricingType =
-            strtoupper(
-                (string) ($data['pricing_type'] ?? '')
-            );
-
-        $origin =
-            trim(
-                (string) ($data['from_warehouse'] ?? '')
-            );
-
-        $destination =
-            trim(
-                (string) ($data['to_warehouse'] ?? '')
-            );
-
-        $pricing = null;
-
-        if (
-            in_array($shippingMode, ['SEA', 'LAND', 'AIR'], true)
-            && in_array($pricingType, ['GC', 'SC'], true)
-            && $destination !== ''
-        ) {
-            $pricing = $this->findActivePricingForPackage(
-                $shippingMode,
-                $pricingType,
-                $origin,
-                $destination
-            );
-        }
-
-        /*
-         * If pricing is found, snapshot the pricing
-         * information onto the package.
-         */
-        if ($pricing) {
-
-            $data['pricing_id'] =
-                $pricing->pricing_id;
-
-            $data['pricing_rate_type'] =
-                $pricing->rate_type;
-
-            $data['shipping_rate'] =
-                (float) $pricing->rate;
-
-            $minimumCbm =
-                (float) (
-                    $pricing->minimum_cbm ?? 0
-                );
-
-            $rateType =
-                strtoupper(
-                    (string) $pricing->rate_type
-                );
-
-            if ($rateType === 'KG') {
-
-                $chargeable =
-                    $weight;
-
-            } else {
-
-                $chargeable =
-                    max(
-                        $cbm,
-                        $minimumCbm
-                    );
-            }
-
-            $data['shipping_cost'] =
-                round(
-                    $chargeable *
-                    (float) $pricing->rate,
-                    2
-                );
-
-        } else {
-
-            /*
-             * Never retain stale pricing when cargo type
-             * is not confirmed as GC or SC.
-             */
-            if (!in_array($pricingType, ['GC', 'SC'], true)) {
-                $data['pricing_id'] = null;
-                $data['pricing_rate_type'] = null;
-                $data['shipping_rate'] = 0;
-            } else {
-                /*
-                 * Preserve existing behavior for
-                 * explicitly classified cargo.
-                 */
-                $data['pricing_id'] =
-                    $data['pricing_id'] ?? null;
-
-                $data['pricing_rate_type'] =
-                    $data['pricing_rate_type'] ?? 'CBM';
-
-                $data['shipping_rate'] =
-                    $data['shipping_rate'] ?? 0;
-            }
-
-            $data['shipping_cost'] = 0;
-        }
-
-        $fees =
-            (float) ($data['delivery_fee'] ?? 0)
-            + (float) ($data['handling_fee'] ?? 0)
-            + (float) ($data['warehouse_fee'] ?? 0)
-            + (float) ($data['other_fee'] ?? 0);
-
-        $discount =
-            (float) ($data['discount'] ?? 0);
-
-        $data['grand_total'] =
-            max(
-                0,
-                (float) ($data['shipping_cost'] ?? 0)
-                + $fees
-                - $discount
-            );
-
-        /*
-         * Keep normalized values.
-         */
-        $data['shipping_mode'] =
-            $shippingMode ?: ($data['shipping_mode'] ?? 'LAND');
-
-        $data['pricing_type'] =
-            in_array($pricingType, ['GC', 'SC'], true) ? $pricingType : null;
-
-        return $data;
+        return app(\App\Services\PackagePricingService::class)->calculateAndApplyPricing($data);
     }
 }

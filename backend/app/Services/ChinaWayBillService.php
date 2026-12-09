@@ -146,15 +146,28 @@ class ChinaWayBillService
         return $json;
     }
 
-    public function queryAll(?string $insideNo = null, ?string $dateFrom = null, ?string $dateTo = null): array
+    public function queryAll(
+        ?string $insideNo = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+        ?ChinaWayBillImportBudget $budget = null
+    ): array
     {
         $limit = min(200, max(20, (int) config('china_waybill.page_size')));
+        if ($budget !== null) {
+            $limit = min($limit, ChinaWayBillImportBudget::MAX_PAGE_SIZE);
+        }
         $maxPages = min(500, max(1, (int) config('china_waybill.max_pages')));
+        if ($budget !== null) {
+            $maxPages = min($maxPages, ChinaWayBillImportBudget::MAX_PAGES);
+        }
         $all = [];
         $reported = null;
 
         for ($page = 1; $page <= $maxPages; $page++) {
+            $budget?->checkFetch();
             $json = $this->query($page, $limit, $insideNo, $dateFrom, $dateTo);
+            $budget?->checkFetch();
 
             $rows = array_key_exists('data', $json)
                 ? $json['data']
