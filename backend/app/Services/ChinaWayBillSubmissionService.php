@@ -35,7 +35,7 @@ final class ChinaWayBillSubmissionService
         }
 
         if (
-            !self::integrationEnabled() ||
+            !self::admissionEnabled() ||
             !app()->bound(ChinaWayBillRunImporter::class)
         ) {
             throw new RuntimeException(
@@ -47,13 +47,7 @@ final class ChinaWayBillSubmissionService
             'queue.connections.' . self::CONNECTION
         );
 
-        if (
-            !is_array($settings) ||
-            ($settings['driver'] ?? null) !== 'database' ||
-            ($settings['connection'] ?? null) !== null ||
-            ($settings['after_commit'] ?? null) !== false ||
-            ($settings['retry_after'] ?? null) !== 960
-        ) {
+        if (!self::queueConfigurationValid($settings)) {
             throw new RuntimeException(
                 'China synchronization queue configuration is invalid.'
             );
@@ -113,6 +107,31 @@ final class ChinaWayBillSubmissionService
         return $user instanceof User
             && (bool) $user->is_active
             && $user->hasPermission('packages.manage');
+    }
+
+    /**
+     * Admission applies to new submissions only.
+     * Already accepted runs retain their execution policy.
+     */
+    public static function admissionEnabled(): bool
+    {
+        return config(
+            'china_waybill.background_submission_enabled'
+        ) === true
+            && self::integrationEnabled();
+    }
+
+    public static function queueConfigurationValid(
+        mixed $settings
+    ): bool {
+        return is_array($settings)
+            && ($settings['driver'] ?? null) === 'database'
+            && array_key_exists('connection', $settings)
+            && $settings['connection'] === null
+            && ($settings['table'] ?? null) === 'jobs'
+            && ($settings['queue'] ?? null) === self::QUEUE
+            && ($settings['after_commit'] ?? null) === false
+            && ($settings['retry_after'] ?? null) === 960;
     }
 
     public static function integrationEnabled(): bool

@@ -55,6 +55,11 @@ class ChinaWayBillJobTest extends TestCase
     {
         parent::setUp();
 
+        // Explicit opt-in for isolated submission tests.
+        config([
+            'china_waybill.background_submission_enabled' => true,
+        ]);
+
         Http::preventStrayRequests();
         Http::fake();
 
@@ -213,26 +218,94 @@ class ChinaWayBillJobTest extends TestCase
 
     public function test_real_submission_rolls_back_on_queue_insertion_failure(): void
     {
-        config([
-            'queue.connections.china-waybills.table' =>
-                'synthetic_missing_queue_table',
-        ]);
+        $this->assertTrue(app()->environment('testing'));
 
-        try {
-            $this->submissionService()->submit([], 'cli');
+        $this->assertSame(
+            'sqlite',
+            \Illuminate\Support\Facades\DB::connection()
+                ->getDriverName()
+        );
 
-            $this->fail('Expected queue insertion failure.');
-        } catch (QueryException $exception) {
-            $this->assertStringContainsString(
-                'synthetic_missing_queue_table',
-                $exception->getMessage()
-            );
-        }
+        $this->assertSame(
+            ':memory:',
+            \Illuminate\Support\Facades\DB::connection()
+                ->getDatabaseName()
+        );
+
+        // Keep the production queue configuration valid.
+        // Invalid configuration is tested separately in
+        // ChinaWayBillQueuePolicyTest.
+        $this->assertTrue(
+            \App\Services\ChinaWayBillSubmissionService::queueConfigurationValid(
+                config('queue.connections.china-waybills')
+            )
+        );
 
         $this->assertDatabaseCount('china_waybill_runs', 0);
         $this->assertDatabaseCount('jobs', 0);
 
-        $this->assertSame(0, $this->importer->calls);
+        // Inject a genuine database insertion failure only
+        // after the queued run exists in the transaction.
+        \Illuminate\Support\Facades\DB::unprepared("
+            CREATE TRIGGER synthetic_job_insert_rollback
+            BEFORE INSERT ON jobs
+            WHEN NEW.queue = 'china-waybills'
+                AND EXISTS (
+                    SELECT 1 FROM china_waybill_runs
+                    WHERE status = 'queued'
+                    AND active_slot = 'waybill'
+                )
+            BEGIN
+                SELECT RAISE(
+                    ABORT,
+                    'synthetic-job-insert-rollback'
+                );
+            END
+        ");
+
+        try {
+            try {
+                app(
+                    \App\Services\ChinaWayBillSubmissionService::class
+                )->submit([], 'cli');
+
+                $this->fail(
+                    'Expected a genuine queue insertion failure.'
+                );
+            } catch (\Illuminate\Database\QueryException $e) {
+                $this->assertStringContainsString(
+                    'synthetic-job-insert-rollback',
+                    $e->getMessage()
+                );
+            }
+
+            // The run and queue record must both be absent.
+            $this->assertDatabaseCount('china_waybill_runs', 0);
+            $this->assertDatabaseCount('jobs', 0);
+        } finally {
+            \Illuminate\Support\Facades\DB::unprepared(
+                'DROP TRIGGER IF EXISTS synthetic_job_insert_rollback'
+            );
+        }
+
+        // Rollback must not leave an occupied active slot.
+        $run = app(
+            \App\Services\ChinaWayBillSubmissionService::class
+        )->submit([], 'cli');
+
+        $this->assertInstanceOf(
+            \App\Models\ChinaWayBillRun::class,
+            $run
+        );
+
+        $this->assertSame('queued', $run->status);
+
+        $this->assertDatabaseCount('china_waybill_runs', 1);
+        $this->assertDatabaseCount('jobs', 1);
+
+        $this->assertDatabaseHas('jobs', [
+            'queue' => 'china-waybills',
+        ]);
     }
 
     public function test_serialized_database_queue_job_executes_synthetic_importer(): void

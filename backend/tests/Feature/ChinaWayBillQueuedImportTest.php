@@ -32,6 +32,11 @@ class ChinaWayBillQueuedImportTest extends TestCase
     {
         parent::setUp();
 
+        // Explicit opt-in for isolated submission tests.
+        config([
+            'china_waybill.background_submission_enabled' => true,
+        ]);
+
         Http::preventStrayRequests();
 
         config([
