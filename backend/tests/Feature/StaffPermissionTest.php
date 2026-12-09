@@ -2363,6 +2363,227 @@ class StaffPermissionTest extends TestCase
         $this->assertTrue($staff->fresh()->is_active);
     }
 
+    private function staffMockReadEndpoints(): array
+    {
+        return [
+            '/api/v1/china-sync/mock/status',
+            '/api/v1/china-sync/mock/data',
+            '/api/v1/china-sync/mock/packages',
+            '/api/v1/china-sync/mock/packages/SYNTHETIC-TRACKING',
+            '/api/v1/china-sync/mock/containers',
+            '/api/v1/china-sync/mock/containers/SYNTHETIC-CONTAINER',
+        ];
+    }
+
+    private function assertStaffMockDenied(
+        int $status,
+        ?string $token = null
+    ): void {
+        foreach ($this->staffMockReadEndpoints() as $endpoint) {
+            $this->app['auth']->forgetGuards();
+            $this->flushHeaders();
+
+            if ($token !== null) {
+                $this->withToken($token);
+            }
+
+            $this->getJson($endpoint)
+                ->assertStatus($status);
+        }
+
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+
+        if ($token !== null) {
+            $this->withToken($token);
+        }
+
+        $this->postJson('/api/v1/china-sync/mock/sync', [
+            'Token' => 'synthetic-isolated-mock-test-token',
+        ])->assertStatus($status);
+    }
+
+    public function test_staff_mock_security_rejects_guests(): void
+    {
+        $this->assertStaffMockDenied(401);
+    }
+
+    public function test_staff_mock_security_rejects_unauthorized_accounts(): void
+    {
+        $staff = $this->makeStaff('Sales', []);
+
+        $inactive = $this->makeStaff(
+            'Super Admin',
+            ['*'],
+            false
+        );
+
+        $customer = \App\Models\Customer::create([
+            'customer_id' => 'HFL99006',
+            'customer_code' => 'HFL99006',
+            'username' => 'synthetic-mock-customer',
+            'full_name' => 'Synthetic Mock Security Customer',
+            'status' => 'Active',
+        ]);
+
+        foreach ([$staff, $inactive, $customer] as $account) {
+            $token = $account
+                ->createToken('synthetic-mock-security')
+                ->plainTextToken;
+
+            $this->assertStaffMockDenied(403, $token);
+        }
+    }
+
+    public function test_staff_mock_security_separates_view_and_manage_permissions(): void
+    {
+        $viewer = $this->makeStaff(
+            'Sales',
+            ['china_sync.view']
+        );
+
+        $manager = $this->makeStaff(
+            'Sales',
+            ['china_sync.manage']
+        );
+
+        $viewerToken = $viewer
+            ->createToken('synthetic-mock-viewer')
+            ->plainTextToken;
+
+        $managerToken = $manager
+            ->createToken('synthetic-mock-manager')
+            ->plainTextToken;
+
+        foreach ($this->staffMockReadEndpoints() as $endpoint) {
+            $this->app['auth']->forgetGuards();
+            $this->flushHeaders();
+
+            $this->withToken($viewerToken)
+                ->getJson($endpoint)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('status', 'disabled');
+
+            $this->app['auth']->forgetGuards();
+            $this->flushHeaders();
+
+            $this->withToken($managerToken)
+                ->getJson($endpoint)
+                ->assertStatus(403);
+        }
+
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+
+        $this->withToken($viewerToken)
+            ->postJson('/api/v1/china-sync/mock/sync')
+            ->assertStatus(403);
+
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+
+        $this->withToken($managerToken)
+            ->postJson('/api/v1/china-sync/mock/sync')
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('status', 'disabled');
+    }
+
+    public function test_staff_mock_security_never_enables_legacy_mock_sync(): void
+    {
+        config([
+            'china_mock.enabled' => true,
+            'china_mock.token' =>
+                'synthetic-isolated-mock-test-token',
+        ]);
+
+        $admin = $this->makeStaff('Super Admin', ['*']);
+
+        $token = $admin
+            ->createToken('synthetic-mock-admin')
+            ->plainTextToken;
+
+        \Illuminate\Support\Facades\Http::fake();
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $tables = [
+            'customers',
+            'packages',
+            'containers',
+            'container_packages',
+            'shipments',
+            'tracking_events',
+            'container_tracking_events',
+            'package_sync_logs',
+        ];
+
+        $snapshot = static function (array $tables): array {
+            $result = [];
+
+            foreach ($tables as $table) {
+                $rows = \Illuminate\Support\Facades\DB::table($table)
+                    ->get()
+                    ->map(static fn ($row) => serialize((array) $row))
+                    ->all();
+
+                sort($rows, SORT_STRING);
+
+                $result[$table] = hash(
+                    'sha256',
+                    serialize($rows)
+                );
+            }
+
+            return $result;
+        };
+
+        $before = $snapshot($tables);
+
+        $originalEnvironment = app()->environment();
+
+        try {
+            foreach ([
+                'production',
+                'staging',
+                'local',
+                'testing',
+            ] as $environment) {
+                app()->instance('env', $environment);
+
+                foreach ($this->staffMockReadEndpoints() as $endpoint) {
+                    $this->app['auth']->forgetGuards();
+                    $this->flushHeaders();
+
+                    $this->withToken($token)
+                        ->getJson($endpoint)
+                        ->assertJsonPath('success', false)
+                        ->assertJsonPath('status', 'disabled');
+                }
+
+                $this->app['auth']->forgetGuards();
+                $this->flushHeaders();
+
+                $this->withToken($token)
+                    ->postJson('/api/v1/china-sync/mock/sync', [
+                        'force' => true,
+                        'Token' =>
+                            'synthetic-isolated-mock-test-token',
+                    ])
+                    ->assertJsonPath('success', false)
+                    ->assertJsonPath('status', 'disabled');
+
+                $this->assertSame(
+                    $before,
+                    $snapshot($tables)
+                );
+            }
+        } finally {
+            app()->instance('env', $originalEnvironment);
+        }
+
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+    }
+
     public function test_guest_cannot_access_dashboard(): void
     {
         $this->getJson('/api/v1/dashboard')

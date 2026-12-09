@@ -81,12 +81,13 @@ Route::prefix('v1')->group(function () {
     Route::post('/mock-china/WayBill/QueryWayBillSpeed', [
         \App\Http\Controllers\MockWayBillApiController::class,
         'query',
-    ]);
+    ])->middleware('throttle:60,1,hfl-mock-waybill');
 
     Route::get('/mock-china/image/{n}.svg', [
         \App\Http\Controllers\MockWayBillApiController::class,
         'image',
-    ])->where('n', '[0-9]+');
+    ])->where('n', '[0-9]+')
+        ->middleware('throttle:120,1,hfl-mock-image');
 
     Route::middleware(['auth:sanctum', 'active-staff'])->group(function () {
 
