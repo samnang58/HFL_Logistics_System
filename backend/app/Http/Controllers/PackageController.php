@@ -661,12 +661,27 @@ class PackageController extends CrudController
             );
         }
 
+        $filters = $request->validate([
+            'inside_no' => ['nullable', 'string', 'max:255'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if (
+            isset($filters['date_from'], $filters['date_to']) &&
+            $filters['date_to'] < $filters['date_from']
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'date_to' => ['The end date must not precede the start date.'],
+            ]);
+        }
+
         $started = now();
         try {
             $result = app(ChinaWayBillService::class)->queryAll(
-                $request->input('inside_no'),
-                $request->input('date_from'),
-                $request->input('date_to')
+                $filters['inside_no'] ?? null,
+                $filters['date_from'] ?? null,
+                $filters['date_to'] ?? null
             );
             $rows = $result['rows'];
             // Helps identify the real image field name used by the China API.
@@ -729,12 +744,12 @@ class PackageController extends CrudController
 
                         if ($insideNo !== '') {
                             $container = Container::firstOrCreate(['container_number'=>$insideNo], [
-                                'container_type'=>env('CHINA_DEFAULT_CONTAINER_TYPE','40HQ'),
-                                'shipping_mode'=>$package->shipping_mode ?: env('CHINA_DEFAULT_SHIPPING_MODE','SEA'),
-                                'origin'=>$package->from_warehouse ?: env('CHINA_DEFAULT_ORIGIN','China'),
-                                'destination'=>$package->to_warehouse ?: env('CHINA_DEFAULT_DESTINATION','Cambodia'),
-                                'current_location'=>env('CHINA_DEFAULT_LOCATION','China Warehouse'),
-                                'status'=>env('CHINA_DEFAULT_CONTAINER_STATUS','Loading'),
+                                'container_type'=>config('china_waybill.defaults.container_type'),
+                                'shipping_mode'=>$package->shipping_mode ?: config('china_waybill.defaults.shipping_mode'),
+                                'origin'=>$package->from_warehouse ?: config('china_waybill.defaults.origin'),
+                                'destination'=>$package->to_warehouse ?: config('china_waybill.defaults.destination'),
+                                'current_location'=>config('china_waybill.defaults.location'),
+                                'status'=>config('china_waybill.defaults.container_status'),
                             ]);
                             if ($container->wasRecentlyCreated) {
                                 $containers++;
@@ -752,7 +767,8 @@ class PackageController extends CrudController
                             }
                         }
                     } catch (\Throwable $e) {
-                        $failed++; $errors[] = substr($e->getMessage(),0,250);
+                        $failed++;
+                        $errors[] = 'China package row could not be imported.';
                     }
                 }
             });
@@ -769,8 +785,14 @@ class PackageController extends CrudController
                 'mode'=>app(ChinaWayBillService::class)->isMock() ? 'mock' : 'real','pages'=>$result['pages'],'reported_count'=>$result['count'],'synced_at'=>$started,'errors'=>$errors,
             ], 'China package/container sync completed');
         } catch (\Throwable $e) {
-            PackageSyncLog::create(['source'=>'china_api','status'=>'failed','message'=>$e->getMessage(),'failed_count'=>1,'synced_at'=>$started]);
-            return $this->fail('China API sync failed: '.$e->getMessage(),[],422);
+            PackageSyncLog::create([
+                'source' => 'china_api',
+                'status' => 'failed',
+                'message' => 'China API synchronization failed.',
+                'failed_count' => 1,
+                'synced_at' => $started,
+            ]);
+            return $this->fail('China API synchronization failed.', [], 422);
         }
     }
 

@@ -81,7 +81,7 @@ class DashboardController extends ApiController
             'outstanding' => $outstanding,
             'recent_activities' => $recentActivities,
             'last_sync' => $lastSync,
-            'china_api_mode' => env('CHINA_API_MODE', 'mock'),
+            'china_api_mode' => (strtolower(trim((string) config('china_waybill.mode'))) === 'real' ? 'real' : 'disabled'),
         ], 'Live dashboard data');
     }
 }

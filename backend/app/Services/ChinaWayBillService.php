@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -19,17 +20,57 @@ class ChinaWayBillService
 
     public function query(int $page = 1, int $limit = 100, ?string $insideNo = null, ?string $dateFrom = null, ?string $dateTo = null): array
     {
-        if (strtolower(trim((string) env('CHINA_API_MODE', 'disabled'))) !== 'real') {
+        if (strtolower(trim((string) config('china_waybill.mode'))) !== 'real') {
             throw new RuntimeException('China API is disabled until real mode is enabled.');
         }
 
-        $base = rtrim((string) env('CHINA_API_URL'), '/');
-        $endpoint = env('CHINA_API_ENDPOINT', '/api/WayBill/QueryWayBillSpeed');
-        $url = $base . $endpoint;
-        $token = trim((string) env('CHINA_API_TOKEN'));
+        $base = trim((string) config('china_waybill.base_url'));
+        $endpoint = config('china_waybill.endpoint');
+        $token = config('china_waybill.token');
 
-        if ($base === '' || $token === '') {
-            throw new RuntimeException('China API is not configured. Set CHINA_API_URL and CHINA_API_TOKEN.');
+        if ($base === '' || !is_string($token) || trim($token) === '') {
+            throw new RuntimeException('China API credentials are not configured.');
+        }
+
+        $token = trim($token);
+
+        // Never send authentication credentials over plaintext HTTP.
+        $parts = parse_url($base);
+
+        if (
+            filter_var($base, FILTER_VALIDATE_URL) === false ||
+            !is_array($parts) ||
+            strtolower($parts['scheme'] ?? '') !== 'https' ||
+            empty($parts['host']) ||
+            isset($parts['user']) ||
+            isset($parts['pass']) ||
+            isset($parts['query']) ||
+            isset($parts['fragment']) ||
+            str_contains($base, '\\') ||
+            preg_match('/[\x00-\x20\x7f]/', $base)
+        ) {
+            throw new RuntimeException('China API base URL is invalid; HTTPS is required.');
+        }
+
+        // The endpoint must be a relative path on the configured host.
+        if (
+            !is_string($endpoint) ||
+            !preg_match('#\A/[A-Za-z0-9_/-][A-Za-z0-9_./-]*\z#D', $endpoint) ||
+            str_contains($endpoint, '//') ||
+            preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $endpoint)
+        ) {
+            throw new RuntimeException('China API endpoint is invalid.');
+        }
+
+        $url = rtrim($base, '/') . $endpoint;
+
+        $timeout = max(
+            1,
+            min(60, (int) config('china_waybill.timeout'))
+        );
+
+        if ($page < 1 || $limit < 1 || $limit > 200) {
+            throw new RuntimeException('China API pagination arguments are invalid.');
         }
 
         $payload = [
@@ -42,8 +83,8 @@ class ChinaWayBillService
             'Keywords' => '模糊搜索',
             'ShippingMethodId' => '', 'IsGroup' => '', 'ShipmentId' => '', 'ShipmentPortId' => '',
             'ShippingChannelId' => '', 'Company' => '', 'OrderType' => '',
-            'FormNO' => env('CHINA_API_FORM_NO', 'ty-sy'),
-            'STOCKID' => env('CHINA_API_STOCK_ID', '1'),
+            'FormNO' => config('china_waybill.form_no'),
+            'STOCKID' => config('china_waybill.stock_id'),
             'ShelfNo' => '', 'Marks' => '',
         ];
 
@@ -51,16 +92,46 @@ class ChinaWayBillService
             $from = $dateFrom ?: $dateTo;
             $to = $dateTo ?: $dateFrom;
             $payload['BegEndDate'] = $this->formatDateRange($from, $to);
-        } elseif (($range = trim((string) env('CHINA_API_DATE_RANGE'))) !== '') {
+        } elseif (($range = trim((string) config('china_waybill.date_range'))) !== '') {
             $payload['BegEndDate'] = $range;
         }
 
-        $response = Http::asForm()
-            ->acceptJson()
-            ->timeout((int) env('CHINA_API_TIMEOUT', 60))
-            ->post($url, $payload);
+        // Retry is disabled by default until the provider
+        // confirms that the POST query is safe to repeat.
+        $attempts = max(
+            1,
+            min(2, (int) config('china_waybill.max_attempts', 1))
+        );
 
-        if ($response->failed()) {
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            try {
+                $response = Http::asForm()
+                    ->acceptJson()
+                    ->connectTimeout(min(10, $timeout))
+                    ->timeout($timeout)
+                    ->withOptions(['allow_redirects' => false])
+                    ->post($url, $payload);
+            } catch (ConnectionException $exception) {
+                if ($attempt < $attempts) {
+                    usleep(200000);
+                    continue;
+                }
+
+                throw new RuntimeException('China API connection failed or timed out.');
+            }
+
+            if (
+                $attempt < $attempts &&
+                in_array($response->status(), [502, 503, 504], true)
+            ) {
+                usleep(200000);
+                continue;
+            }
+
+            break;
+        }
+
+        if (!$response->successful()) {
             throw new RuntimeException('China API HTTP request failed. HTTP status: '.$response->status());
         }
 
@@ -68,8 +139,8 @@ class ChinaWayBillService
         if (!is_array($json)) {
             throw new RuntimeException('China API returned invalid JSON.');
         }
-        if (isset($json['code']) && (string)$json['code'] !== '0') {
-            throw new RuntimeException((string)($json['msg'] ?? 'China API authentication/query failed.'));
+        if (isset($json['code']) && !in_array($json['code'], [0, '0'], true)) {
+            throw new RuntimeException('China API rejected the request.');
         }
 
         return $json;
@@ -77,23 +148,85 @@ class ChinaWayBillService
 
     public function queryAll(?string $insideNo = null, ?string $dateFrom = null, ?string $dateTo = null): array
     {
-        $limit = min(200, max(20, (int) env('CHINA_API_PAGE_SIZE', 100)));
-        $page = 1;
+        $limit = min(200, max(20, (int) config('china_waybill.page_size')));
+        $maxPages = min(500, max(1, (int) config('china_waybill.max_pages')));
         $all = [];
         $reported = null;
-        $maxPages = max(1, (int) env('CHINA_API_MAX_PAGES', 500));
 
-        do {
+        for ($page = 1; $page <= $maxPages; $page++) {
             $json = $this->query($page, $limit, $insideNo, $dateFrom, $dateTo);
-            $rows = $json['data'] ?? $json['packages'] ?? [];
-            if (!is_array($rows)) $rows = [];
-            foreach ($rows as $row) if (is_array($row)) $all[] = $row;
-            if (isset($json['count']) && is_numeric($json['count'])) $reported = (int)$json['count'];
-            $page++;
-            $hasMore = count($rows) >= $limit && ($reported === null || count($all) < $reported);
-        } while ($hasMore && $page <= $maxPages);
 
-        return ['rows'=>$all, 'count'=>$reported ?? count($all), 'pages'=>$page-1];
+            $rows = array_key_exists('data', $json)
+                ? $json['data']
+                : ($json['packages'] ?? null);
+
+            if (
+                !is_array($rows) ||
+                !array_is_list($rows) ||
+                count($rows) > $limit
+            ) {
+                throw new RuntimeException('China API returned invalid records.');
+            }
+
+            foreach ($rows as $row) {
+                if (!is_array($row) || $row === []) {
+                    throw new RuntimeException('China API returned invalid records.');
+                }
+
+                $all[] = $row;
+            }
+
+            if (array_key_exists('count', $json)) {
+                $rawCount = $json['count'];
+
+                if (
+                    !is_int($rawCount) &&
+                    !(is_string($rawCount) && preg_match('/\A\d+\z/', $rawCount))
+                ) {
+                    throw new RuntimeException('China API returned an invalid record count.');
+                }
+
+                $count = filter_var(
+                    $rawCount,
+                    FILTER_VALIDATE_INT,
+                    ['options' => ['min_range' => 0]]
+                );
+
+                if ($count === false) {
+                    throw new RuntimeException('China API returned an invalid record count.');
+                }
+
+                if ($reported !== null && $reported !== $count) {
+                    throw new RuntimeException('China API record count changed during pagination.');
+                }
+
+                $reported = $count;
+            }
+
+            $received = count($all);
+
+            if ($reported !== null && $received > $reported) {
+                throw new RuntimeException('China API record count does not match received data.');
+            }
+
+            $complete = $reported !== null && $received === $reported;
+
+            if ($complete || count($rows) < $limit) {
+                if ($reported !== null && $received !== $reported) {
+                    throw new RuntimeException('China API returned incomplete records.');
+                }
+
+                return [
+                    'rows' => $all,
+                    'count' => $reported ?? $received,
+                    'pages' => $page,
+                ];
+            }
+        }
+
+        // Never allow a truncated result to reach package import
+        // as if the complete data set had been fetched.
+        throw new RuntimeException('China API pagination limit reached before completion.');
     }
 
     /**
@@ -108,7 +241,7 @@ class ChinaWayBillService
     {
         $base = $this->isMock()
             ? rtrim((string) config('app.url', 'http://127.0.0.1:8000'), '/') . '/api/v1'
-            : rtrim((string) (env('CHINA_API_IMAGE_BASE') ?: env('CHINA_API_URL')), '/');
+            : rtrim((string) (config('china_waybill.image_base') ?: config('china_waybill.base_url')), '/');
         $urls = [];
 
         $collect = function ($value) use (&$collect, &$urls) {
