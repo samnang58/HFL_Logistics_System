@@ -92,3 +92,15 @@ Customer.csv
 *.old.*
 *.orig
 *.save
+
+# HFL-11: database certificate and key protection
+*.[pP][eE][mM]
+*.[cC][rR][tT]
+*.[cC][eE][rR]
+*.[kK][eE][yY]
+*.[pP]12
+*.[pP][fF][xX]
+*.[dD][eE][rR]
+*.[jJ][kK][sS]
+/certificates/
+/backend/certificates/

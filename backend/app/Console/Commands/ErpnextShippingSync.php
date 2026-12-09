@@ -39,6 +39,11 @@ class ErpnextShippingSync extends Command
             return 0;
         }
 
+        if (!\App\Services\LegacyErpnextDatabaseGuard::allowed()) {
+            $this->error('Legacy ERPNext tools require an approved local database configuration.');
+            return self::FAILURE;
+        }
+
         if (!in_array(DB::connection()->getDatabaseName(), ['hfl_logistics', 'hfl_logistics_clean'], true)) {
             $this->error('BLOCKED: DB_DATABASE must be hfl_logistics.');
             return self::FAILURE;
