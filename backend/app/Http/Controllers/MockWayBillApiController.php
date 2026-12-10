@@ -15,31 +15,83 @@ use Illuminate\Http\Request;
  * images, before the production China API is connected. Images are generated
  * SVGs served by this same app (no internet needed).
  *
- * Disabled automatically when APP_ENV=production.
+ * Requires explicit opt-in in local or testing environments.
  */
 class MockWayBillApiController extends Controller
 {
+    private function ensureMockEnabled(): void
+    {
+        $token = config('china_mock.token');
+
+        if (
+            !app()->environment(['local', 'testing']) ||
+            config('china_mock.enabled') !== true ||
+            !is_string($token) ||
+            trim($token) === ''
+        ) {
+            abort(404);
+        }
+    }
+
     private const TOTAL_ROWS = 30;
 
     public function query(Request $request)
     {
-        if (app()->environment('production')) {
-            abort(404);
+        $this->ensureMockEnabled();
+
+        $expected = config('china_mock.token');
+
+        // Accept credentials only from the POST body, never the URL.
+        $payload = $request->isJson()
+            ? $request->json()->all()
+            : $request->request->all();
+
+        $provided = $payload['Token'] ?? null;
+
+        if (
+            !is_string($expected) ||
+            !is_string($provided) ||
+            !hash_equals($expected, $provided)
+        ) {
+            return response()->json([
+                'code' => 401,
+                'msg' => 'Invalid token.',
+                'count' => 0,
+                'data' => [],
+            ]);
         }
 
-        $expected = (string) env('CHINA_MOCK_TOKEN', 'mock-token');
-        if ((string) $request->input('Token') !== $expected) {
-            return response()->json(['code' => 401, 'msg' => 'Invalid token (fake API expects CHINA_MOCK_TOKEN).', 'count' => 0, 'data' => []]);
+        // Validate request parameters before generating mock records.
+        $validator = \Illuminate\Support\Facades\Validator::make(
+            $request->only(['InsideNO', 'page', 'limit']),
+            [
+                'InsideNO' => ['nullable', 'string', 'max:255'],
+                'page' => ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
+                'limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:200'],
+            ]
+        );
+
+        if ($validator->fails()) {
+            return response()->json([
+                'code' => 422,
+                'msg' => 'Invalid request parameters.',
+                'count' => 0,
+                'data' => [],
+            ], 422);
         }
+
+        $validated = $validator->validated();
 
         $rows = collect($this->rows($request));
 
-        if ($inside = trim((string) $request->input('InsideNO'))) {
+        $inside = trim($validated['InsideNO'] ?? '');
+
+        if ($inside !== '') {
             $rows = $rows->filter(fn ($r) => strcasecmp($r['InsideNO'], $inside) === 0);
         }
 
-        $page = max(1, (int) $request->input('page', 1));
-        $limit = min(200, max(1, (int) $request->input('limit', 100)));
+        $page = (int) ($validated['page'] ?? 1);
+        $limit = (int) ($validated['limit'] ?? 100);
 
         return response()->json([
             'code' => 0,
@@ -51,9 +103,7 @@ class MockWayBillApiController extends Controller
 
     public function image(string $n)
     {
-        if (app()->environment('production')) {
-            abort(404);
-        }
+        $this->ensureMockEnabled();
 
         $n = max(1, (int) $n);
         $palette = [
@@ -76,7 +126,8 @@ SVG;
 
         return response($svg, 200, [
             'Content-Type' => 'image/svg+xml',
-            'Cache-Control' => 'public, max-age=3600',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
             'Access-Control-Allow-Origin' => '*',
         ]);
     }

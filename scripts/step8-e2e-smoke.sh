@@ -3,7 +3,7 @@ set -euo pipefail
 
 API="${API_URL:-http://127.0.0.1:8000/api/v1}"
 EMAIL="${HFL_ADMIN_EMAIL:-admin@hfl-logistics.com}"
-PASSWORD="${HFL_ADMIN_PASSWORD:-change-me}"
+PASSWORD="${HFL_ADMIN_PASSWORD:?Set an explicit password for isolated smoke testing}"
 TRACKING="${HFL_TRACKING:-777777777001}"
 
 json() { curl -fsS -H "Accept: application/json" "$@"; }

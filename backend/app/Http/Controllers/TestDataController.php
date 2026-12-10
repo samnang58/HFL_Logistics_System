@@ -14,7 +14,14 @@ class TestDataController extends Controller
             'data' => [
                 'customers' => DB::table('customers')
                     ->where('customer_id', 'like', 'HFLTEST%')
-                    ->orderBy('id')->get(),
+                    ->orderBy('id')
+                    ->get()
+                    ->map(static function ($customer) {
+                        // Query Builder bypasses Eloquent hidden attributes.
+                        unset($customer->password, $customer->remember_token);
+
+                        return $customer;
+                    }),
                 'quotations' => DB::table('quotations')
                     ->where('is_test', true)->get(),
                 'invoices' => DB::table('invoices')

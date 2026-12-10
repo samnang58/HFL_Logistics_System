@@ -224,7 +224,7 @@ class ExpenseController extends CrudController
         }
 
         $page = $query->orderByDesc('expense_date')->orderByDesc('id')
-            ->paginate((int) $request->input('per_page', 25));
+            ->paginate(\App\Support\BoundedPagination::perPage($request, 25));
 
         $page->setCollection($this->enrich($page->getCollection()));
 

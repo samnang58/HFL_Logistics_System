@@ -42,6 +42,12 @@ final class ErpnextOperationalPipeline extends Command
         }
             
         try {
+            if (!\App\Services\LegacyErpnextDatabaseGuard::allowed()) {
+                throw new RuntimeException(
+                    'Legacy ERPNext tools require an approved local database configuration.'
+                );
+            }
+
             $this->verifyEnvironment();
             if ($check) {
                 $this->line('CHECK PASS: database guard, private promoter and mysqldump verified.');

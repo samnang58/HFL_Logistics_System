@@ -162,10 +162,7 @@ class InvoiceController extends CrudController
             // Do not void invoices with payment history.
             // Check all payment records, including test-marked
             // records, to avoid accidentally losing references.
-            $hasPayments = Payment::where(
-                'invoice_id',
-                $invoice->id
-            )->exists();
+            $hasPayments = Payment::forInvoiceIds([$invoice->id])->exists();
 
             $paidAmount = (float) (
                 $invoice->paid_amount ?? 0
@@ -319,7 +316,7 @@ class InvoiceController extends CrudController
             ->findOrFail($id);
 
         $payments = Payment::where('is_test', false)
-            ->where('invoice_id', $invoice->id)
+            ->forInvoiceIds([$invoice->id])
             ->orderByDesc('paid_at')
             ->get();
 
@@ -861,7 +858,7 @@ class InvoiceController extends CrudController
             $invoice->setAttribute(
                 'payments',
                 Payment::where('is_test', false)
-                    ->where('invoice_id', $invoice->id)
+                    ->forInvoiceIds([$invoice->id])
                     ->orderByDesc('paid_at')
                     ->get()
             );
@@ -1122,10 +1119,7 @@ class InvoiceController extends CrudController
                 $existingInvoice->setAttribute(
                     'payments',
                     Payment::where('is_test', false)
-                        ->where(
-                            'invoice_id',
-                            $existingInvoice->id
-                        )
+                        ->forInvoiceIds([$existingInvoice->id])
                         ->orderByDesc('paid_at')
                         ->get()
                 );

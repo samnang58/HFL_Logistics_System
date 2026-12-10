@@ -35,6 +35,18 @@ return [
             'driver' => 'sync',
         ],
 
+        // Dedicated queue for long-running China WayBill imports.
+        // Use the application's default database connection so
+        // run creation and queue insertion share one transaction.
+        'china-waybills' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'china-waybills',
+            'retry_after' => 960,
+            'after_commit' => false,
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

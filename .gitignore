@@ -63,3 +63,44 @@ Customer.csv
 /CUSTOMER_LOGIN_CREDENTIALS_2026-09-29.md
 /backend/backups/hfl_logistics_backup_20261014_163745.sql
 /backend/storage/app/private/
+
+# HFL production data protection
+
+# Never commit local database backups.
+/backend/backups/
+
+# Never commit runtime customer uploads.
+/backend/storage/app/public/*
+!/backend/storage/app/public/.gitignore
+!/backend/storage/app/public/.gitkeep
+/backend/public/uploads/*
+!/backend/public/uploads/.gitignore
+!/backend/public/uploads/.gitkeep
+
+# HFL obsolete source backup protection
+*.bak
+*.bak-*
+*.bak.*
+*.backup
+*.backup-*
+*.backup.*
+*.avatar-backup
+*.before-*
+*.before.*
+*.old
+*.old-*
+*.old.*
+*.orig
+*.save
+
+# HFL-11: database certificate and key protection
+*.[pP][eE][mM]
+*.[cC][rR][tT]
+*.[cC][eE][rR]
+*.[kK][eE][yY]
+*.[pP]12
+*.[pP][fF][xX]
+*.[dD][eE][rR]
+*.[jJ][kK][sS]
+/certificates/
+/backend/certificates/

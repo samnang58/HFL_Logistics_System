@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,7 +13,11 @@ class EnsureSuperAdmin
     {
         $user = $request->user();
 
-        if (!$user || strtolower(trim((string) $user->role)) !== 'super admin') {
+        if (
+            !$user instanceof User ||
+            !$user->is_active ||
+            strtolower(trim((string) $user->role)) !== 'super admin'
+        ) {
             return response()->json([
                 'message' => 'Only Super Admin can manage staff.',
             ], 403);

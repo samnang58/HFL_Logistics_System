@@ -746,17 +746,7 @@ class TelegramWebhookController extends Controller
                 ->first();
         }
 
-        $packageEvents = TrackingEvent::query()
-            ->where(function ($query) use ($package) {
-                $query->where('package_id', $package->id);
-
-                if ($package->tracking_number) {
-                    $query->orWhere(
-                        'tracking_number',
-                        $package->tracking_number
-                    );
-                }
-            })
+        $packageEvents = TrackingEvent::forPackage($package)
             ->orderBy('event_at')
             ->orderBy('id')
             ->get();

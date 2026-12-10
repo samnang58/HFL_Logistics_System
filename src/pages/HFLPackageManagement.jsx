@@ -2,6 +2,7 @@ import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import LegacyPackageBrowser from "../components/LegacyPackageBrowser.jsx";
+import ChinaSyncMonitor, {useChinaSyncMonitor} from "../components/ChinaSyncMonitor.jsx";
 import LegacyPackageInlineRows from "../components/LegacyPackageInlineRows.jsx";
 import {
   AlertCircle, AlertTriangle, ArrowRight, Building2, CheckCircle2,
@@ -462,7 +463,8 @@ function LiveHFLPackageManagement() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const sync = useChinaSyncMonitor(syncChinaPackages);
+  const syncing = sync.busy;
   const [syncResult, setSyncResult] = useState(null);
   const [logs, setLogs] = useState([]);
   const [historicalTotal, setHistoricalTotal] = useState(0);
@@ -538,18 +540,17 @@ function LiveHFLPackageManagement() {
     return packages.filter(group.match);
   }, [packages, view]);
 
-  const doSync = async () => {
-    setSyncing(true); setSyncResult(null); setError("");
-    try {
-      const result = await syncChinaPackages();
-      setSyncResult(result);
+  const finishSync = async (action) => {
+    setError("");
+    const final = await action();
+
+    if (final) {
+      setSyncResult(final);
       await load();
-    } catch (e) {
-      setError(e?.message || "China API sync failed.");
-    } finally {
-      setSyncing(false);
     }
   };
+
+  const doSync = () => finishSync(() => sync.start({}));
 
   const save = async (form) => {
     setBusy(true); setError("");
@@ -592,7 +593,7 @@ function LiveHFLPackageManagement() {
 
         <div className="flex flex-wrap gap-2">
 
-          <button onClick={doSync} disabled={syncing} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60">
+          <button onClick={doSync} disabled={!sync.canSubmit} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60">
             <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
             {t(syncing ? "Syncing China..." : "Sync China")}
           </button>
@@ -608,11 +609,8 @@ function LiveHFLPackageManagement() {
         </div>
       )}
 
-      {syncResult && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-          {t("China sync:")} <b>{syncResult.received ?? 0}</b> {t("received")} · <b>{syncResult.created ?? 0}</b> {t("created")} · <b>{syncResult.updated ?? 0}</b> {t("updated")} · <b>{syncResult.duplicates ?? 0}</b> {t("duplicates")}.
-        </div>
-      )}
+      <ChinaSyncMonitor monitor={sync}
+        onResume={id => finishSync(() => sync.resume(id))} t={t} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <Stat icon={Package} title="All Packages (Database)" value={packageSummary ? packageSummary.totalPackages.toLocaleString("en-US") : "—"} onClick={() => setView("all")} />

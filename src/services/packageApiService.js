@@ -1,4 +1,4 @@
-import apiClient from '../api/apiClient.js';
+import apiClient, { API_URL } from '../api/apiClient.js';
 
 const unwrap = (payload) => payload?.data ?? payload ?? {};
 
@@ -106,7 +106,7 @@ export async function createPackage(input) {
 
 const API_ORIGIN = (() => {
   try {
-    return new URL(import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1').origin;
+    return new URL(API_URL, window.location.origin).origin;
   } catch {
     return '';
   }
@@ -129,7 +129,7 @@ export async function uploadPackageImages(id, files) {
 
 export async function deletePackageImage(id, url) {
   // Stored value is the relative path; strip the backend address again.
-  const relative = API_ORIGIN && url.startsWith(API_ORIGIN) ? url.slice(API_ORIGIN.length) : url;
+  const relative = API_ORIGIN && url.startsWith(`${API_ORIGIN}/`) ? url.slice(API_ORIGIN.length) : url;
   const payload = unwrap(await apiClient.post(`/packages/${encodeURIComponent(id)}/images/delete`, { url: relative }));
   return normalizePackage(payload);
 }

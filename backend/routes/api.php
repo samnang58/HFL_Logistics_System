@@ -44,7 +44,7 @@ use App\Http\Controllers\TestDataController;
 Route::prefix('v1')->group(function () {
 
     Route::post('/telegram/webhook', TelegramWebhookController::class)
-        ->middleware('throttle:60,1');
+        ->middleware('throttle:60,1,hfl-telegram-webhook');
 
     /*
     |--------------------------------------------------------------------------
@@ -52,12 +52,13 @@ Route::prefix('v1')->group(function () {
     |--------------------------------------------------------------------------
     */
 
-    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
-    Route::post('/customer/login', [CustomerAuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:hfl-staff-login');
+    Route::post('/customer/login', [CustomerAuthController::class, 'login'])->middleware('throttle:hfl-customer-login');
 
     Route::middleware(['auth:sanctum', 'customer-account'])->group(function () {
         Route::get('/customer/me', [CustomerAuthController::class, 'me']);
-        Route::post('/customer/profile/avatar', [CustomerAuthController::class, 'uploadAvatar']);
+        Route::post('/customer/profile/avatar', [CustomerAuthController::class, 'uploadAvatar'])
+            ->middleware('throttle:hfl-customer-avatar');
         Route::post('/customer/logout', [CustomerAuthController::class, 'logout']);
 
         Route::get('/customer/shipments/counts', [CustomerShipmentController::class, 'counts']);
@@ -81,19 +82,20 @@ Route::prefix('v1')->group(function () {
     Route::post('/mock-china/WayBill/QueryWayBillSpeed', [
         \App\Http\Controllers\MockWayBillApiController::class,
         'query',
-    ]);
+    ])->middleware('throttle:60,1,hfl-mock-waybill');
 
     Route::get('/mock-china/image/{n}.svg', [
         \App\Http\Controllers\MockWayBillApiController::class,
         'image',
-    ])->where('n', '[0-9]+');
+    ])->where('n', '[0-9]+')
+        ->middleware('throttle:120,1,hfl-mock-image');
 
     Route::middleware(['auth:sanctum', 'active-staff'])->group(function () {
 
         Route::post('/telegram/admin/link-code', [
             TelegramAdminLinkController::class,
             'createCode',
-        ])->middleware(['permission:telegram.admin_access', 'throttle:5,1']);
+        ])->middleware(['permission:telegram.admin_access', 'throttle:hfl-telegram-admin-link']);
 
 
         Route::post('/auth/logout', [AuthController::class, 'logout']);
@@ -102,7 +104,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/users/{id}/avatar', [StaffAvatarController::class, 'show'])
             ->whereNumber('id');
         Route::post('/auth/me/avatar', [StaffAvatarController::class, 'uploadMine'])
-            ->middleware(['super-admin', 'throttle:15,1']);
+            ->middleware(['super-admin', 'throttle:hfl-staff-avatar']);
 
         /*
         |--------------------------------------------------------------------------
@@ -130,7 +132,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:billing.settings');
 
         Route::post('/billing/settings/aba-khqr', [BillingSettingsController::class, 'uploadKhqr'])
-            ->middleware('permission:billing.settings');
+            ->middleware('permission:billing.settings')
+            ->middleware('throttle:hfl-khqr-upload');
 
         /*
         |--------------------------------------------------------------------------
@@ -149,10 +152,11 @@ Route::prefix('v1')->group(function () {
             Route::post('/users/{id}/reset-password', [
                 UserController::class,
                 'resetPassword',
-            ]);
+            ])
+            ->middleware('throttle:hfl-password-reset');
             Route::post('/users/{id}/avatar', [StaffAvatarController::class, 'upload'])
                 ->whereNumber('id')
-                ->middleware('throttle:15,1');
+                ->middleware('throttle:hfl-staff-avatar');
         });
 
         /*
@@ -165,7 +169,7 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:customers.view');
 
         Route::post('/customer-id-prefixes', [CustomerIdPrefixController::class, 'store'])
-            ->middleware(['super-admin', 'throttle:10,1']);
+            ->middleware(['super-admin', 'throttle:hfl-customer-prefix']);
 
         Route::middleware('permission:customers.view')->group(function () {
             Route::apiResource('customers', CustomerController::class)
@@ -243,7 +247,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:packages.manage');
 
         Route::post('/packages/{id}/images', [PackageController::class, 'uploadImages'])
-            ->middleware('permission:packages.manage');
+            ->middleware('permission:packages.manage')
+            ->middleware('throttle:hfl-package-upload');
 
         Route::post('/packages/{id}/images/delete', [PackageController::class, 'deleteImage'])
             ->middleware('permission:packages.manage');
@@ -256,7 +261,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/packages/sync-china', [
             PackageController::class,
             'syncChina',
-        ])->middleware('permission:packages.manage');
+        ])->middleware('permission:packages.manage')
+            ->middleware('throttle:hfl-china-sync');
+
+        Route::get('/china-sync/runs/{id}', [
+            \App\Http\Controllers\ChinaWayBillRunController::class,
+            'show',
+        ])->whereUuid('id')
+            ->middleware('permission:packages.manage')
+            ->middleware('throttle:hfl-china-run-status');
+
 
         /*
         |--------------------------------------------------------------------------
@@ -266,7 +280,8 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('permission:china_sync.view')->group(function () {
             Route::get('/china-sync/status', [ChinaSyncController::class, 'status']);
-            Route::get('/china-sync/preview', [ChinaSyncController::class, 'preview']);
+            Route::get('/china-sync/preview', [ChinaSyncController::class, 'preview'])
+            ->middleware('throttle:hfl-china-preview');
             Route::get('/china-sync/logs', [ChinaSyncController::class, 'logs']);
             Route::get('/china-customer-sync/logs', [CustomerSyncLogController::class, 'index']);
 
@@ -464,6 +479,21 @@ Route::prefix('v1')->group(function () {
         Route::get('/invoices', [InvoiceController::class, 'index'])
             ->middleware('permission:invoice.view');
 
+        Route::get('/invoices/{id}/documents', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'index',
+        ])->whereNumber('id')
+            ->middleware(['permission:invoice.view', 'throttle:30,1']);
+
+        Route::post('/invoices/{id}/documents', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'store',
+        ])->whereNumber('id')
+            ->middleware(['permission:invoice.create', 'throttle:10,1']);
+
+        Route::get('/invoices/{id}/documents/{document}', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'download',
+        ])->whereNumber('id')->whereUuid('document')
+            ->middleware(['permission:invoice.view', 'throttle:30,1']);
+
         Route::get('/invoices/{id}', [InvoiceController::class, 'show'])
             ->middleware('permission:invoice.view');
 
@@ -480,7 +510,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:invoice.create');
             // Void incorrect invoice (keep history, do not delete).
         Route::post('/invoices/{id}/void', [InvoiceController::class, 'void'])
-            ->middleware('permission:invoice.create');
+            ->middleware('permission:invoice.create')
+            ->middleware('throttle:hfl-invoice-void');
 
         /*
         |--------------------------------------------------------------------------
@@ -516,7 +547,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:payment.view');
 
         Route::post('/payments', [PaymentController::class, 'store'])
-            ->middleware('permission:payment.create');
+            ->middleware('permission:payment.create')
+            ->middleware('throttle:hfl-payment-create');
 
         Route::get('/payments/{payment}/receipt', [
             FinanceController::class,
@@ -538,7 +570,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/finance/closings/export', [
             FinancialClosingController::class,
             'export',
-        ])->middleware('permission:finance.view');
+        ])->middleware('permission:finance.view')
+            ->middleware('throttle:hfl-finance-export');
 
         Route::get('/finance/closings', [
             FinancialClosingController::class,
@@ -548,12 +581,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/finance/closings', [
             FinancialClosingController::class,
             'store',
-        ])->middleware('permission:finance.close');
+        ])->middleware('permission:finance.close')
+            ->middleware('throttle:hfl-finance-closing');
 
         Route::post('/finance/closings/{closing}/reopen', [
             FinancialClosingController::class,
             'reopen',
-        ])->middleware('permission:finance.reopen');
+        ])->middleware('permission:finance.reopen')
+            ->middleware('throttle:hfl-finance-closing');
 
         Route::get('/finance/payment-tracking', [
             FinanceController::class,
@@ -784,7 +819,7 @@ Route::prefix('v1')->group(function () {
     \App\Http\Controllers\Api\ChinaCustomerCodeController::class
 )->middleware([
     'auth:sanctum',
-    'throttle:20,1',
+    'throttle:hfl-china-partner',
 ])->name('partner.china.customer-codes.index');
 
 // HFL partner customer validation API.
@@ -794,5 +829,5 @@ Route::prefix('v1')->group(function () {
     \App\Http\Controllers\Api\ChinaCustomerValidationController::class
 )->middleware([
     'auth:sanctum',
-    'throttle:20,1',
+    'throttle:hfl-china-partner',
 ])->name('partner.china.customers.validate');

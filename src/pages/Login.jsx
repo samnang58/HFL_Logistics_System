@@ -18,7 +18,7 @@ export default function Login() {
   const { login } = useAuth();
 
   const [loginId, setLoginId] = useState(
-    "adminsystem@gmail.com"
+    ""
   );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

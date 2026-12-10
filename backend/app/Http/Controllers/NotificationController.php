@@ -9,6 +9,12 @@ class NotificationController extends ApiController
 {
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'per_page' => ['sometimes', 'required', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
+            'customer_id' => ['nullable', 'string', 'max:255'],
+        ]);
+
         $q = Notification::with('package:id,tracking_number,customer_id')
             ->where('user_id', $request->user()->id)
             ->latest();
@@ -22,7 +28,12 @@ class NotificationController extends ApiController
         }
 
         return $this->ok(
-            $q->paginate((int) $request->input('per_page', 25))
+            $q->paginate(
+                (int) ($validated['per_page'] ?? 25),
+                ['*'],
+                'page',
+                (int) ($validated['page'] ?? 1)
+            )
         );
     }
 

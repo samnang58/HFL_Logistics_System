@@ -113,7 +113,7 @@ class CustomerController extends CrudController
         $shipments = $shipmentIds->isEmpty() ? collect() : \App\Models\Shipment::with(['containers','trackingEvents'])->whereIn('id', $shipmentIds)->get();
 
         $packageIds = $packages->pluck('id');
-        $tracking = $packageIds->isEmpty() ? collect() : \App\Models\TrackingEvent::whereIn('package_id', $packageIds)->orderByDesc('event_at')->get();
+        $tracking = $packageIds->isEmpty() ? collect() : \App\Models\TrackingEvent::forPackageIds($packageIds)->orderByDesc('event_at')->get();
 
         $invoices = \App\Models\Invoice::where('customer_id', $customer->customer_id)
             ->where('is_test', false)->orderByDesc('created_at')->get();
@@ -169,9 +169,24 @@ class CustomerController extends CrudController
             static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
             Rule::unique('customers', 'customer_id'),
             Rule::unique('customers', 'customer_code'),
+            Rule::unique('customers', 'username'),
         ];
         $rules['username'][] = Rule::unique('customers', 'username');
-        $rules['password'] = 'required|string|min:6|max:100';
+        $rules['username'][] = Rule::unique('customers', 'customer_id');
+        $rules['password'] = [
+            'bail',
+            'required',
+            'string',
+            'min:6',
+            'max:100',
+            static function ($attribute, $value, $fail): void {
+                if (is_string($value) && (
+                    strlen($value) > 72 || str_contains($value, "\0")
+                )) {
+                    $fail('The password must not exceed 72 bytes or contain null bytes.');
+                }
+            },
+        ];
 
         $data = $request->validate($rules, [
             'username.regex' => 'Username may only contain letters, numbers, dot, underscore and dash.',
@@ -248,12 +263,28 @@ class CustomerController extends CrudController
                 })->lockForUpdate()->findOrFail($id);
 
             $rules = $this->rules;
+            $rules['password'] = [
+                'bail',
+                'nullable',
+                'string',
+                'min:6',
+                'max:100',
+                static function ($attribute, $value, $fail): void {
+                    if (is_string($value) && (
+                        strlen($value) > 72 || str_contains($value, "\0")
+                    )) {
+                        $fail('The password must not exceed 72 bytes or contain null bytes.');
+                    }
+                },
+            ];
             $rules['username'][] = Rule::unique('customers', 'username')->ignore($customer->id);
+            $rules['username'][] = Rule::unique('customers', 'customer_id')->ignore($customer->id);
             $rules['customer_id'] = [
                 'sometimes', 'required', 'string',
                 static function ($attribute, $value, $fail) { self::validateRegisteredCustomerId($attribute, $value, $fail); },
                 Rule::unique('customers', 'customer_id')->ignore($customer->id),
                 Rule::unique('customers', 'customer_code')->ignore($customer->id),
+                Rule::unique('customers', 'username')->ignore($customer->id),
             ];
 
             $data = $request->validate($rules, [
@@ -360,6 +391,19 @@ SQL
             unset($data['sales_owner_id'], $data['sales_owner']);
 
             $customer->update($data);
+
+            // Revoke sessions after credential, status or identity changes.
+            // Reactivation and identity changes require a fresh login.
+            // Ordinary profile edits continue to preserve sessions.
+            if ($customer->wasChanged([
+                'password',
+                'status',
+                'username',
+                'customer_id',
+                'customer_code',
+            ])) {
+                $customer->tokens()->delete();
+            }
 
             // Record customer changes for future YangCheng sync.
             // No external HTTP request is made here.
@@ -476,6 +520,8 @@ SQL
                 }
             }
 
+            // Remove personal access tokens inside the same transaction.
+            $customer->tokens()->delete();
             $customer->delete();
 
             return $this->ok(null, 'Customer deleted successfully');

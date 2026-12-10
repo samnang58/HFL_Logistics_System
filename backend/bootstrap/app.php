@@ -16,6 +16,7 @@ use App\Http\Middleware\EnsureCustomerAccount;
 return Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
         \App\Providers\AppServiceProvider::class,
+        \App\Providers\MySqlTlsServiceProvider::class,
     ])
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
@@ -47,11 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Do not enable stateful cookie authentication / CSRF for the API.
     })
     ->withSchedule(function (Schedule $schedule) {
-        if (config('hfl_erpnext_auto.china_sync_enabled', false)) {
-            $schedule->command('china:sync')
-                ->hourly()
-                ->withoutOverlapping();
-        }
+        \App\Services\ChinaWayBillSchedule::register($schedule);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(function ($request, $input) {

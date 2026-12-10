@@ -14,7 +14,7 @@ class AuthController extends ApiController
         $data = $r->validate([
             'login' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'max:255'],
-            'password' => ['required', 'string'],
+            'password' => ['required', 'string', 'max:1024'],
         ]);
 
         // Support phone login and legacy email login.
@@ -40,12 +40,23 @@ class AuthController extends ApiController
         }
 
         // Verify password.
-        if (!$user || !Hash::check($data['password'], $user->password)) {
-            return $this->fail(
-                'Invalid credentials',
-                [],
-                401
+        if (!$user) {
+            return $this->fail('Invalid credentials', [], 401);
+        }
+
+        try {
+            $passwordMatches = Hash::check(
+                $data['password'],
+                $user->password
             );
+        } catch (\RuntimeException $exception) {
+            // Reject unsupported or malformed stored password hashes.
+            // Never fall back to plaintext or weaker hash verification.
+            return $this->fail('Invalid credentials', [], 401);
+        }
+
+        if (!$passwordMatches) {
+            return $this->fail('Invalid credentials', [], 401);
         }
 
         // Partner accounts are API-only and cannot use staff login.
@@ -67,7 +78,7 @@ class AuthController extends ApiController
         }
 
         // Create Sanctum token only for active staff.
-        $token = $user->createToken('hfl-web', ['*'], now('Asia/Phnom_Penh')->endOfDay()->utc())->plainTextToken;
+        $token = $user->createToken('hfl-web', ['*'], now('Asia/Phnom_Penh')->endOfDay()->setTimezone(config('app.timezone')))->plainTextToken;
 
         return $this->ok([
             'token' => $token,
