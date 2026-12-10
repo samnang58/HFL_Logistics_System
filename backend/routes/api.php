@@ -479,6 +479,21 @@ Route::prefix('v1')->group(function () {
         Route::get('/invoices', [InvoiceController::class, 'index'])
             ->middleware('permission:invoice.view');
 
+        Route::get('/invoices/{id}/documents', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'index',
+        ])->whereNumber('id')
+            ->middleware(['permission:invoice.view', 'throttle:30,1']);
+
+        Route::post('/invoices/{id}/documents', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'store',
+        ])->whereNumber('id')
+            ->middleware(['permission:invoice.create', 'throttle:10,1']);
+
+        Route::get('/invoices/{id}/documents/{document}', [
+            \App\Http\Controllers\InvoiceDocumentController::class, 'download',
+        ])->whereNumber('id')->whereUuid('document')
+            ->middleware(['permission:invoice.view', 'throttle:30,1']);
+
         Route::get('/invoices/{id}', [InvoiceController::class, 'show'])
             ->middleware('permission:invoice.view');
 
