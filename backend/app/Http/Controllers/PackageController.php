@@ -94,47 +94,85 @@ class PackageController extends CrudController
         $package = Package::with(['customer', 'containers'])
             ->findOrFail($id);
 
-        $tracking = TrackingEvent::forPackage($package)
-            ->orderByDesc('event_at')
-            ->orderByDesc('id')
-            ->get();
+        $tracking = \App\Support\BoundedReport::rows(
+            TrackingEvent::forPackage($package)
+                ->orderByDesc('event_at')
+                ->orderByDesc('id')
+        );
 
         $containers = $package->containers;
-        $containerIds = $containers->pluck('id')->all();
+        $numbers = $containers->pluck('container_number')
+            ->filter()->values()->all();
 
-        $shipments = Shipment::query()
-            ->when($containerIds, function ($q) use ($containers) {
-                $numbers = $containers->pluck('container_number')->filter()->values()->all();
-                if ($numbers) {
-                    $q->whereIn('container_number', $numbers);
-                }
-            })
-            ->get();
+        $packageKey = (string) $package->getKey();
 
-        $shipments = $shipments->filter(function ($shipment) use ($package) {
+        $matchesShipment = static function ($shipment) use ($packageKey) {
             $ids = is_array($shipment->package_ids)
                 ? $shipment->package_ids
-                : (json_decode((string) $shipment->package_ids, true) ?: []);
-            return collect($ids)->map(fn ($v) => (string) $v)->contains((string) $package->id);
-        })->values();
+                : json_decode((string) $shipment->package_ids, true);
 
-        if ($shipments->isEmpty()) {
-            $shipments = Shipment::query()->get()->filter(function ($shipment) use ($package) {
-                $ids = is_array($shipment->package_ids)
-                    ? $shipment->package_ids
-                    : (json_decode((string) $shipment->package_ids, true) ?: []);
-                return collect($ids)->map(fn ($v) => (string) $v)->contains((string) $package->id);
-            })->values();
+            return is_array($ids) && collect($ids)->contains(
+                fn ($id) =>
+                    \App\Support\CanonicalDatabaseId::normalize($id)
+                    === $packageKey
+            );
+        };
+
+        $shipmentQuery = Shipment::query();
+
+        if ($numbers !== []) {
+            $shipmentQuery->whereIn('container_number', $numbers);
         }
 
-        $invoices = Invoice::query()->get()->filter(function ($invoice) use ($package) {
-            $items = is_array($invoice->items) ? $invoice->items : (json_decode((string) $invoice->items, true) ?: []);
-            return collect($items)->contains(fn ($item) => (string) ($item['package_id'] ?? '') === (string) $package->id);
-        })->values();
+        $shipments = self::matchingPackageRecords(
+            $shipmentQuery, $matchesShipment
+        );
 
-        $payments = $invoices->isEmpty()
-            ? collect()
-            : Payment::forInvoiceIds($invoices->pluck('id'))->latest()->get();
+        if ($shipments->isEmpty() && $numbers !== []) {
+            $shipments = self::matchingPackageRecords(
+                Shipment::query(), $matchesShipment
+            );
+        }
+
+        $customerId = $package->customer_id;
+
+        $invoices = collect();
+        $payments = collect();
+
+        if (is_string($customerId) && trim($customerId) !== '') {
+            $invoices = self::matchingPackageRecords(
+                Invoice::query()
+                    ->where('is_test', false)
+                    ->where('customer_id', $customerId),
+                static function ($invoice) use ($customerId, $packageKey) {
+                    if ($invoice->customer_id !== $customerId) {
+                        return false;
+                    }
+
+                    $items = is_array($invoice->items)
+                        ? $invoice->items
+                        : json_decode((string) $invoice->items, true);
+
+                    return is_array($items) && collect($items)->contains(
+                        fn ($item) => is_array($item)
+                            && \App\Support\CanonicalDatabaseId::normalize(
+                                $item['package_id'] ?? null
+                            ) === $packageKey
+                    );
+                }
+            );
+
+            if ($invoices->isNotEmpty()) {
+                $payments = \App\Support\BoundedReport::rows(
+                    Payment::forInvoiceIds($invoices->pluck('id'))
+                        ->where('is_test', false)
+                        ->where('customer_id', $customerId)
+                        ->latest()
+                )->filter(
+                    fn ($payment) => $payment->customer_id === $customerId
+                )->values();
+            }
+        }
 
         return $this->ok([
             'package' => $package,
@@ -689,4 +727,28 @@ class PackageController extends CrudController
     {
         return app(\App\Services\PackagePricingService::class)->calculateAndApplyPricing($data);
     }
+
+    private static function matchingPackageRecords(
+        \Illuminate\Database\Eloquent\Builder $query,
+        \Closure $matches
+    ): \Illuminate\Support\Collection {
+        $result = collect();
+
+        foreach ($query->lazyById(250) as $record) {
+            if (!$matches($record)) {
+                continue;
+            }
+
+            if ($result->count() >= 5000) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'package' => ['Package history exceeds the safe result limit.'],
+                ]);
+            }
+
+            $result->push($record);
+        }
+
+        return $result;
+    }
+
 }

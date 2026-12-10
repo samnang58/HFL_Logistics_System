@@ -74,20 +74,17 @@ class FinanceController extends ApiController
 
     public function statement(Request $request, string $customerId)
     {
-        $invoices = Invoice::where('is_test', false)
+        $invoices = \App\Support\BoundedReport::rows(Invoice::where('is_test', false)
             ->where('customer_id', $customerId)
-            ->orderByDesc('created_at')
-            ->get();
+            ->orderByDesc('created_at'));
 
-        $payments = Payment::where('is_test', false)
+        $payments = \App\Support\BoundedReport::rows(Payment::where('is_test', false)
             ->where('customer_id', $customerId)
-            ->orderByDesc('paid_at')
-            ->get();
+            ->orderByDesc('paid_at'));
 
-        $income = Income::where('is_test', false)
+        $income = \App\Support\BoundedReport::rows(Income::where('is_test', false)
             ->where('customer_id', $customerId)
-            ->orderByDesc('received_at')
-            ->get();
+            ->orderByDesc('received_at'));
 
         $invoiced = (float) $invoices->sum('grand_total');
 
@@ -113,10 +110,22 @@ class FinanceController extends ApiController
         $payment = Payment::where('is_test', false)
             ->findOrFail($paymentId);
 
-        $invoice = $payment->invoice_id
-            ? Invoice::where('is_test', false)
-                ->find($payment->invoice_id)
+        $invoiceId = \App\Support\CanonicalDatabaseId::normalize(
+            $payment->invoice_id
+        );
+
+        $invoice = $invoiceId !== null
+            ? Invoice::where('is_test', false)->find($invoiceId)
             : null;
+
+        if ($invoice !== null && (
+            (string) $invoice->getKey() !== $invoiceId
+            || !is_string($payment->customer_id)
+            || trim($payment->customer_id) === ''
+            || $invoice->customer_id !== $payment->customer_id
+        )) {
+            $invoice = null;
+        }
 
         return $this->ok([
             'payment' => $payment,

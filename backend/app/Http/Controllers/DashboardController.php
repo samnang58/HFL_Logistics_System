@@ -20,7 +20,8 @@ class DashboardController extends ApiController
     {
         $packageQuery = Package::query();
 
-        $packages = (clone $packageQuery)->count();
+        $metrics = \App\Services\PackageDashboardMetrics::calculate($packageQuery);
+        $packages = (int) $metrics->packages;
 
         $legacyPackages = Schema::hasTable('legacy_packages')
             ? DB::table('legacy_packages')->count()
@@ -32,16 +33,16 @@ class DashboardController extends ApiController
         $containers = Container::count();
         $shipments = Shipment::count();
 
-        $inTransit = (clone $packageQuery)->where('status', 'IN_TRANSIT')->count();
-        $waitingReceive = (clone $packageQuery)->whereIn('status', ['ARRIVED_CAMBODIA'])->count();
-        $arrivedCambodia = (clone $packageQuery)->whereIn('status', ['RECEIVED_CAMBODIA'])->count();
-        $readyBilling = (clone $packageQuery)->where('status', 'Ready for Billing')->count();
-        $readyDelivery = (clone $packageQuery)->where('status', 'Ready for Delivery')->count();
-        $delivered = (clone $packageQuery)->where('status', 'Delivered')->count();
-        $chinaWarehouse = (clone $packageQuery)->whereIn('status', ['RECEIVED_CHINA', 'LOADING'])->count();
+        $inTransit = (int) $metrics->in_transit;
+        $waitingReceive = (int) $metrics->waiting_receive;
+        $arrivedCambodia = (int) $metrics->arrived_cambodia;
+        $readyBilling = (int) $metrics->ready_billing;
+        $readyDelivery = (int) $metrics->ready_delivery;
+        $delivered = (int) $metrics->delivered;
+        $chinaWarehouse = (int) $metrics->china_warehouse;
 
-        $totalCbm = (float) (clone $packageQuery)->sum('total_cbm');
-        $totalWeight = (float) (clone $packageQuery)->sum('total_weight');
+        $totalCbm = (float) $metrics->total_cbm;
+        $totalWeight = (float) $metrics->total_weight;
 
         $income = (float) Income::where('is_test', false)->sum('amount');
         // Only expenses that were really paid reduce profit (same rule as Finance Control Center).

@@ -48,7 +48,7 @@ class DeliveryController extends CrudController
             });
         }
         if ($r->filled('status')) $q->where('status', $r->string('status'));
-        return $this->ok($q->latest()->paginate((int)$r->input('per_page',25)));
+        return $this->ok($q->latest()->paginate(\App\Support\BoundedPagination::perPage($r, 25)));
     }
 
     public function store(Request $r)

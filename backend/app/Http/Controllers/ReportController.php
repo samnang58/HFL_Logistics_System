@@ -29,15 +29,18 @@ class ReportController extends ApiController {
   $expenses = $this->range(Expense::query()->where('status','!=','Cancelled')->where(function($q){$q->whereNotNull('package_id')->orWhereNotNull('delivery_id');}),'expense_date',$r);
   if($only){ $invoices->where('customer_id',$only); $payments->where('customer_id',$only); }
 
-  $invoices=$invoices->get(['id','invoice_no','customer_id','customer_name','status','grand_total','paid_amount','outstanding','created_at']);
-  $payments=$payments->get(['id','payment_no','invoice_id','customer_id','amount','method','reference','paid_at']);
-  $expenses=$expenses->get();
+  $invoices=\App\Support\BoundedReport::rows($invoices,['id','invoice_no','customer_id','customer_name','status','grand_total','paid_amount','outstanding','created_at']);
+  $payments=\App\Support\BoundedReport::rows($payments,['id','payment_no','invoice_id','customer_id','amount','method','reference','paid_at']);
+  $expenses=\App\Support\BoundedReport::rows($expenses, [
+            'id','package_id','delivery_id','expense_no','category',
+            'vendor','amount','status','expense_date','reference',
+        ]);
 
   // Which customer does each cost belong to? package -> customer, or delivery -> customer.
   $packageCustomer = Package::whereIn('id',$expenses->pluck('package_id')->filter()->unique())->pluck('customer_id','id');
   $deliveries = Delivery::whereIn('id',$expenses->pluck('delivery_id')->filter()->unique())->get(['id','delivery_number','customer_id','package_id'])->keyBy('id');
   $deliveryPackageCustomer = Package::whereIn('id',$deliveries->pluck('package_id')->filter()->unique())->pluck('customer_id','id');
-  $invoiceNo = Invoice::where('is_test', false)->whereIn('id',$payments->pluck('invoice_id')->filter()->unique())->pluck('invoice_no','id');
+
 
   $costLines=[]; $unassigned=0.0;
   foreach($expenses as $e){
@@ -47,19 +50,30 @@ class ReportController extends ApiController {
    $costLines[]=['customer_id'=>$cid,'expense_no'=>$e->expense_no,'category'=>$e->category,'vendor'=>$e->vendor,'amount'=>(float)$e->amount,'status'=>$e->status,'expense_date'=>optional($e->expense_date)->toDateString(),'delivery_number'=>$d->delivery_number ?? null,'reference'=>$e->reference];
   }
   $costLines=collect($costLines);
-  if($only) $costLines=$costLines->where('customer_id',$only)->values();
+  if ($only) {
+            $invoices = $invoices->whereStrict('customer_id',$only)->values();
+            $payments = $payments->whereStrict('customer_id',$only)->values();
+        }
+        if($only) $costLines=$costLines->whereStrict('customer_id',$only)->values();
 
-  $ids=collect($invoices->pluck('customer_id'))->merge($payments->pluck('customer_id'))->merge($costLines->pluck('customer_id'))->filter()->unique()->values();
+  $ids=collect($invoices->pluck('customer_id'))->merge($payments->pluck('customer_id'))->merge($costLines->pluck('customer_id'))->filter()->uniqueStrict()->values();
   $names=Customer::whereIn('customer_id',$ids)->pluck('full_name','customer_id');
 
-  $rows=$ids->map(function($cid) use($invoices,$payments,$costLines,$names){
-   $invoiced=(float)$invoices->where('customer_id',$cid)->sum('grand_total');
-   $paid=(float)$payments->where('customer_id',$cid)->sum('amount');
-   $outstanding=(float)$invoices->where('customer_id',$cid)->sum('outstanding');
-   $mine=$costLines->where('customer_id',$cid);
+  $invoiceGroups = $invoices->groupBy('customer_id');
+        $paymentGroups = $payments->groupBy('customer_id');
+        $costGroups = $costLines->groupBy('customer_id');
+
+        $rows=$ids->map(function($cid) use($invoiceGroups,$paymentGroups,$costGroups,$names){
+            $invoices = $invoiceGroups->get($cid,collect());
+            $payments = $paymentGroups->get($cid,collect());
+            $costLines = $costGroups->get($cid,collect());
+   $invoiced=(float)$invoices->sum('grand_total');
+   $paid=(float)$payments->sum('amount');
+   $outstanding=(float)$invoices->sum('outstanding');
+   $mine=$costLines;
    $costPaid=(float)$mine->where('status','Paid')->sum('amount');
    $costPending=(float)$mine->where('status','Pending')->sum('amount');
-   return ['customer_id'=>$cid,'customer_name'=>$names[$cid] ?? $cid,'invoices'=>$invoices->where('customer_id',$cid)->count(),
+   return ['customer_id'=>$cid,'customer_name'=>$names[$cid] ?? $cid,'invoices'=>$invoices->count(),
     'invoiced'=>round($invoiced,2),'paid'=>round($paid,2),'outstanding'=>round($outstanding,2),
     'cost_paid'=>round($costPaid,2),'cost_pending'=>round($costPending,2),'net'=>round($paid-$costPaid,2)];
   })->sortByDesc('paid')->values();
@@ -72,7 +86,19 @@ class ReportController extends ApiController {
   if($only){
    $out['customer']=['customer_id'=>$only,'customer_name'=>$names[$only] ?? $only];
    $out['invoices']=$invoices->map(fn($i)=>['invoice_no'=>$i->invoice_no,'status'=>$i->status,'grand_total'=>(float)$i->grand_total,'paid_amount'=>(float)$i->paid_amount,'outstanding'=>(float)$i->outstanding,'date'=>optional($i->created_at)->toDateString()])->values();
-   $out['payments']=$payments->map(fn($p)=>['payment_no'=>$p->payment_no,'invoice_no'=>$invoiceNo[$p->invoice_id] ?? null,'amount'=>(float)$p->amount,'method'=>$p->method,'reference'=>$p->reference,'paid_at'=>optional($p->paid_at)->toDateTimeString()])->values();
+   $invoiceIds = $payments->pluck('invoice_id')
+                ->map(fn($id) => \App\Support\CanonicalDatabaseId::normalize($id))
+                ->filter(fn($id) => $id !== null)
+                ->uniqueStrict()->values();
+
+            $invoiceById = $invoiceIds->isEmpty()
+                ? collect()
+                : Invoice::where('is_test',false)
+                    ->whereIn('id',$invoiceIds)
+                    ->get(['id','invoice_no','customer_id'])
+                    ->keyBy('id');
+
+            $out['payments']=$payments->map(fn($p)=>['payment_no'=>$p->payment_no,'invoice_no'=>self::invoiceNumber($p,$invoiceById),'amount'=>(float)$p->amount,'method'=>$p->method,'reference'=>$p->reference,'paid_at'=>optional($p->paid_at)->toDateTimeString()])->values();
    $out['expenses']=$costLines;
   }
   return $this->ok($out);
@@ -117,4 +143,28 @@ class ReportController extends ApiController {
   $f=$this->finance($r); $s=$this->shipments($r); $w=$this->warehouse($r); $d=$this->deliveries($r);
   return $this->ok(['finance'=>$f->getData(true)['data'],'shipments'=>$s->getData(true)['data'],'warehouse'=>$w->getData(true)['data'],'deliveries'=>$d->getData(true)['data']]);
  }
+
+    private static function invoiceNumber(
+        Payment $payment,
+        \Illuminate\Support\Collection $invoices
+    ): ?string {
+        $id = \App\Support\CanonicalDatabaseId::normalize(
+            $payment->invoice_id
+        );
+
+        $invoice = $id === null ? null : $invoices->get($id);
+
+        if (
+            $invoice === null
+            || (string) $invoice->getKey() !== $id
+            || !is_string($payment->customer_id)
+            || trim($payment->customer_id) === ''
+            || $payment->customer_id !== $invoice->customer_id
+        ) {
+            return null;
+        }
+
+        return $invoice->invoice_no;
+    }
+
 }
