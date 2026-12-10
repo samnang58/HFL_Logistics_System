@@ -43,7 +43,7 @@ class CleanChinaMockData extends Command
 
             if ($packageIds) {
                 DB::table('container_packages')->whereIn('package_id', $packageIds)->delete();
-                DB::table('tracking_events')->whereIn('package_id', $packageIds)->delete();
+                \App\Models\TrackingEvent::forPackageIds($packageIds)->toBase()->delete();
             }
 
             foreach ($containers as $container) {

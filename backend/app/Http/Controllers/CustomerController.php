@@ -113,7 +113,7 @@ class CustomerController extends CrudController
         $shipments = $shipmentIds->isEmpty() ? collect() : \App\Models\Shipment::with(['containers','trackingEvents'])->whereIn('id', $shipmentIds)->get();
 
         $packageIds = $packages->pluck('id');
-        $tracking = $packageIds->isEmpty() ? collect() : \App\Models\TrackingEvent::whereIn('package_id', $packageIds)->orderByDesc('event_at')->get();
+        $tracking = $packageIds->isEmpty() ? collect() : \App\Models\TrackingEvent::forPackageIds($packageIds)->orderByDesc('event_at')->get();
 
         $invoices = \App\Models\Invoice::where('customer_id', $customer->customer_id)
             ->where('is_test', false)->orderByDesc('created_at')->get();

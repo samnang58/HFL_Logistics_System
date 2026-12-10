@@ -196,10 +196,7 @@ class TrackingController extends ApiController
 
         $trackingNumber = $package->tracking_number ?? $tracking;
 
-        $packageEvents = TrackingEvent::where(function ($query) use ($trackingNumber, $package) {
-            $query->where('tracking_number', $trackingNumber)
-                ->orWhere('package_id', $package->id);
-        })
+        $packageEvents = TrackingEvent::forPackage($package)
         ->orderBy('event_at')
         ->orderBy('id')
         ->get();

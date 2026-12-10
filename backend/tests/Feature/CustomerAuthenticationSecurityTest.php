@@ -627,20 +627,63 @@ class CustomerAuthenticationSecurityTest extends TestCase
 
     public function test_duplicate_username_login_is_rejected(): void
     {
-        $customerA = $this->makeCustomer('1001');
-        $customerB = $this->makeCustomer('1002');
+        // Preserve legacy-schema authentication coverage.
+        if (
+            !app()->environment('testing')
+            || DB::connection()->getDriverName() !== 'sqlite'
+            || DB::connection()->getDatabaseName() !== ':memory:'
+        ) {
+            throw new \RuntimeException(
+                'Legacy duplicate username fixture requires isolated SQLite.'
+            );
+        }
 
-        DB::table('customers')
-            ->where('id', $customerB->id)
-            ->update([
-                'username' => $customerA->username,
-            ]);
+        $index = 'hfl12_customers_username_unique';
 
-        $this->login($customerA)
-            ->assertStatus(401)
-            ->assertJsonPath('message', 'Invalid credentials');
+        $this->assertContains(
+            $index,
+            array_column(
+                \Illuminate\Support\Facades\Schema::getIndexes('customers'),
+                'name'
+            )
+        );
 
-        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $level = DB::transactionLevel();
+
+        DB::beginTransaction();
+
+        try {
+            DB::statement(
+                'DROP INDEX "hfl12_customers_username_unique"'
+            );
+
+            $customerA = $this->makeCustomer('1001');
+            $customerB = $this->makeCustomer('1002');
+
+            DB::table('customers')
+                ->where('id', $customerB->id)
+                ->update([
+                    'username' => $customerA->username,
+                ]);
+
+            $this->login($customerA)
+                ->assertStatus(401)
+                ->assertJsonPath('message', 'Invalid credentials');
+
+            $this->assertDatabaseCount('personal_access_tokens', 0);
+        } finally {
+            DB::rollBack($level);
+        }
+
+        $this->assertSame($level, DB::transactionLevel());
+
+        $this->assertContains(
+            $index,
+            array_column(
+                \Illuminate\Support\Facades\Schema::getIndexes('customers'),
+                'name'
+            )
+        );
     }
 
     public function test_same_account_username_and_id_can_match(): void

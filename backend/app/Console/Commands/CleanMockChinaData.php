@@ -110,7 +110,7 @@ class CleanMockChinaData extends Command
 
             DB::table('container_packages')->whereIn('package_id', $packageIds)->delete();
             DB::table('container_tracking_events')->whereIn('container_id', $containerIds)->delete();
-            DB::table('tracking_events')->whereIn('package_id', $packageIds)->delete();
+            \App\Models\TrackingEvent::forPackageIds($packageIds)->toBase()->delete();
             DB::table('package_sync_logs')->where('source', 'mock_china_api')->delete();
             DB::table('packages')->whereIn('id', $packageIds)->delete();
             DB::table('containers')->whereIn('id', $containerIds)->delete();

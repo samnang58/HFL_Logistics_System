@@ -179,10 +179,7 @@ class CustomerShipmentController extends ApiController
             );
         }
 
-        $tracking = TrackingEvent::where(
-            'package_id',
-            $package->id
-        )
+        $tracking = TrackingEvent::forPackage($package)
             ->orderByDesc('event_at')
             ->orderByDesc('id')
             ->get();
@@ -358,10 +355,7 @@ class CustomerShipmentController extends ApiController
             );
         }
 
-        $events = TrackingEvent::where(
-            'package_id',
-            $package->id
-        )
+        $events = TrackingEvent::forPackage($package)
             ->orderBy('event_at')
             ->orderBy('id')
             ->get();

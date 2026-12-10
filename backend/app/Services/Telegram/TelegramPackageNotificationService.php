@@ -70,8 +70,7 @@ class TelegramPackageNotificationService
                 return;
             }
 
-            $event = TrackingEvent::query()
-                ->where('package_id', $package->id)
+            $event = TrackingEvent::forPackage($package)
                 ->orderByDesc('event_at')
                 ->orderByDesc('id')
                 ->first();

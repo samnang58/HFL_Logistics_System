@@ -94,7 +94,7 @@ class PackageController extends CrudController
         $package = Package::with(['customer', 'containers'])
             ->findOrFail($id);
 
-        $tracking = TrackingEvent::where('package_id', $package->id)
+        $tracking = TrackingEvent::forPackage($package)
             ->orderByDesc('event_at')
             ->orderByDesc('id')
             ->get();
@@ -134,7 +134,7 @@ class PackageController extends CrudController
 
         $payments = $invoices->isEmpty()
             ? collect()
-            : Payment::whereIn('invoice_id', $invoices->pluck('id'))->latest()->get();
+            : Payment::forInvoiceIds($invoices->pluck('id'))->latest()->get();
 
         return $this->ok([
             'package' => $package,
@@ -528,7 +528,7 @@ class PackageController extends CrudController
             // Re-key earlier China-warehouse tracking events to the new HFL
             // tracking number so the complete history remains visible from the
             // HFL tracking number after receipt.
-            TrackingEvent::where('package_id', $package->id)
+            TrackingEvent::forPackage($package)
                 ->update(['tracking_number' => $package->tracking_number]);
 
             if ($oldStatus !== $package->status || $oldLocation !== $package->warehouse_location) {
