@@ -24,7 +24,7 @@ class ShipmentController extends ApiController
 
     public function index(Request $request)
     {
-        $query = Shipment::query()->with(['containers','trackingEvents']);
+        $query = Shipment::query()->with(['containers.packages','trackingEvents']);
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
@@ -38,7 +38,19 @@ class ShipmentController extends ApiController
         if ($status = $request->input('status')) $query->where('status',$status);
 
         $shipments = $query->orderByDesc('id')->get();
-        return $this->ok($shipments->map(fn($s) => $this->summary($s)), 'Shipments retrieved successfully');
+        // Preserve the list response, but batch totals across shipments.
+        $summaries = $shipments->chunk(100)->flatMap(function ($group) {
+            $idsByShipment = $group->mapWithKeys(fn ($shipment) => [
+                $shipment->id => $this->packageIdsForShipment($shipment),
+            ]);
+            $totals = $this->packageTotalsById($idsByShipment->flatten()->all());
+
+            return $group->map(fn ($shipment) => $this->summary(
+                $shipment, $idsByShipment->get($shipment->id), $totals
+            ));
+        })->values();
+
+        return $this->ok($summaries, 'Shipments retrieved successfully');
     }
 
     public function store(Request $request)
@@ -134,20 +146,38 @@ class ShipmentController extends ApiController
     private function detail($id): array
     {
         $s = Shipment::with(['containers.packages.customer','containers.trackingEvents','trackingEvents.createdBy:id,name'])->findOrFail($id);
-        $packages = collect($this->packageIdsForShipment($s))->map(fn($id)=>Package::with('customer')->find($id))->filter()->values();
+        $ids = $this->packageIdsForShipment($s);
+        $totals = $this->packageTotalsById($ids);
+        $packages = collect($ids)->map(fn ($id) => $totals->get($id))->filter()->values();
         $s->setAttribute('package_count',$packages->count());
         $s->setAttribute('total_cbm',round($packages->sum(fn($p)=>(float)$p->total_cbm),6));
         $s->setAttribute('total_weight',round($packages->sum(fn($p)=>(float)$p->total_weight),3));
         return $s->toArray();
     }
 
-    private function summary(Shipment $s): array
+    private function summary(Shipment $s, array $ids, \Illuminate\Support\Collection $totals): array
     {
-        $ids=$this->packageIdsForShipment($s); $s->setAttribute('package_count',count($ids));
-        $s->setAttribute('total_cbm',round(Package::whereIn('id',$ids)->sum('total_cbm'),6));
-        $s->setAttribute('total_weight',round(Package::whereIn('id',$ids)->sum('total_weight'),3));
+        $packages = collect($ids)->map(fn ($id) => $totals->get($id))->filter();
+        // Keep the existing summary count, including unresolved legacy IDs.
+        $s->setAttribute('package_count', count($ids));
+        $s->setAttribute('total_cbm', round($packages->sum(fn ($p) => (float) $p->total_cbm), 6));
+        $s->setAttribute('total_weight', round($packages->sum(fn ($p) => (float) $p->total_weight), 3));
         $s->setAttribute('container_count',$s->containers->count());
         return $s->toArray();
+    }
+
+    private function packageTotalsById(array $ids): \Illuminate\Support\Collection
+    {
+        $totals = collect();
+        // Only fetch the columns used for totals; bound each WHERE IN query.
+        foreach (array_chunk(array_values(array_unique($ids)), 250) as $batch) {
+            foreach (Package::query()->whereIn('id', $batch)
+                ->get(['id', 'total_cbm', 'total_weight']) as $package) {
+                $totals->put($package->id, $package);
+            }
+        }
+
+        return $totals;
     }
 
     private function packageIdsForShipment(Shipment $s): array
