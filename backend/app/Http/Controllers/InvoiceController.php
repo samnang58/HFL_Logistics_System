@@ -244,7 +244,7 @@ class InvoiceController extends CrudController
                     ->whereNotIn('status', [
                         'Void', 'Voided', 'Cancelled',
                     ])
-                    ->get()
+                    ->lazyById(250)
                     ->contains(function ($other) use ($package) {
                         $otherItems = is_array($other->items)
                             ? $other->items
@@ -881,13 +881,18 @@ class InvoiceController extends CrudController
         $invoice = DB::transaction(function () use ($data) {
             $items = collect($data['items']);
 
+            // One classification per line: shipping takes precedence.
+            $isShipping = static fn ($item) =>
+                ($item['type'] ?? '') === 'shipping';
+            $isOtherFee = static fn ($item) =>
+                !$isShipping($item) && (
+                    strtolower((string) ($item['type'] ?? '')) === 'other_fee'
+                    || strtolower((string) ($item['description'] ?? '')) === 'other fee'
+                );
+
             $shippingFee = round(
                 $items
-                    ->filter(
-                        fn ($item) =>
-                            ($item['type'] ?? '')
-                            === 'shipping'
-                    )
+                    ->filter($isShipping)
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -897,20 +902,7 @@ class InvoiceController extends CrudController
 
             $otherFee = round(
                 $items
-                    ->filter(function ($item) {
-                        $type = strtolower(
-                            (string) ($item['type'] ?? '')
-                        );
-
-                        $description = strtolower(
-                            (string) (
-                                $item['description'] ?? ''
-                            )
-                        );
-
-                        return $type === 'other_fee'
-                            || $description === 'other fee';
-                    })
+                    ->filter($isOtherFee)
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -920,16 +912,9 @@ class InvoiceController extends CrudController
 
             $subtotal = round(
                 $items
-                    ->reject(function ($item) {
-                        return (
-                            $item['type'] ?? ''
-                        ) === 'shipping'
-                            || strtolower(
-                                (string) (
-                                    $item['description'] ?? ''
-                                )
-                            ) === 'other fee';
-                    })
+                    ->reject(static fn ($item) =>
+                        $isShipping($item) || $isOtherFee($item)
+                    )
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -1066,7 +1051,7 @@ class InvoiceController extends CrudController
                     'Voided',
                     'Cancelled',
                 ])
-                ->get()
+                ->lazyById(250)
                 ->first(function ($invoice) use ($package) {
                     $items = is_array($invoice->items)
                         ? $invoice->items

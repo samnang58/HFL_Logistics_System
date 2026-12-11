@@ -46,79 +46,154 @@ class PaymentController extends CrudController {
 
     public function store(Request $r){
         $d=$r->validate($this->rules);
-        return DB::transaction(function()use($d){
-            if($existing=Payment::where('is_test', false)->where('idempotency_key',$d['idempotency_key'])->first()) return $this->ok($existing,'Payment already processed');
-            $inv=Invoice::where('is_test', false)->lockForUpdate()->findOrFail($d['invoice_id']);
-            if (in_array((string) $inv->status, ['Cancelled', 'Void'], true)) {
-                return $this->fail('Payment cannot be recorded against a cancelled or void invoice.', [], 422);
-            }
-            if ((float) $inv->outstanding <= 0) {
-                return $this->fail('Invoice is already fully paid.', [], 422);
-            }
-            if (!empty($d['customer_id']) && (string) $d['customer_id'] !== (string) $inv->customer_id) {
-                return $this->fail('Customer does not match the invoice.', ['customer_id' => ['Customer mismatch.']], 422);
-            }
-            $d['customer_id'] = $inv->customer_id;
-            $amount=(float)$d['amount'];
-            $out=(float)$inv->outstanding;
-            if($amount>$out+0.0001) return $this->fail('Payment exceeds outstanding balance',['amount'=>['Maximum payment is '.$out]],422);
-            $d['payment_no']='TMP-PAY-'.(string) Str::uuid();
-            $d['receipt_no']='TMP-RCP-'.(string) Str::uuid();
-            $d['status']='Confirmed';
-            $d['paid_at']=$d['paid_at']??now();
-            $p=Payment::create($d);
-            $p->payment_no='HFL-PAY-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
-            $p->receipt_no='HFL-RCP-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
-            $p->save();
-            $inv->paid_amount=(float)$inv->paid_amount+$amount;
-            $inv->outstanding=max(0,(float)$inv->grand_total-(float)$inv->paid_amount);
-            $inv->status=$inv->outstanding==0?'Paid':'Partially Paid';
-            $inv->save();
-
-            $in=Income::create([
-                'income_no'=>'TMP-INC-'.(string) Str::uuid(),
-                'payment_id'=>$p->id,'customer_id'=>$inv->customer_id,'invoice_id'=>$inv->id,'amount'=>$amount,
-                'category'=>'Invoice Payment','description'=>'Payment for '.$inv->invoice_no,'received_at'=>$d['paid_at']
-            ]);
-            $in->income_no='HFL-INC-'.str_pad((string)$in->id,6,'0',STR_PAD_LEFT);
-            $in->save();
-
-            $items=is_array($inv->items)?$inv->items:[];
-            $packageIds=collect($items)->pluck('package_id')->filter()->unique()->values();
-            $eligibleStatuses=['Invoiced','Partially Paid'];
-
-            foreach($packageIds as $packageId){
-                $pkg=Package::find($packageId);
-
-                if(!$pkg || !in_array((string)$pkg->status,$eligibleStatuses,true)) {
-                    continue;
+        try {
+            return DB::transaction(function()use($d){
+                // Lock the invoice before reading the key so retries for this
+                // invoice see the payment committed by the preceding request.
+                $inv=Invoice::where('is_test', false)->lockForUpdate()->findOrFail($d['invoice_id']);
+                $existing = Payment::where('idempotency_key', $d['idempotency_key'])->first();
+                if ($existing) {
+                    return $this->replayPayment($existing, $inv, $d);
+                }
+                if (in_array(strtolower(trim((string) $inv->status)), ['cancelled', 'void', 'voided'], true)) {
+                    return $this->fail('Payment cannot be recorded against a cancelled or void invoice.', [], 422);
+                }
+                if ((float) $inv->outstanding <= 0) {
+                    return $this->fail('Invoice is already fully paid.', [], 422);
+                }
+                if (!empty($d['customer_id']) && (string) $d['customer_id'] !== (string) $inv->customer_id) {
+                    return $this->fail('Customer does not match the invoice.', ['customer_id' => ['Customer mismatch.']], 422);
+                }
+                $d['customer_id'] = $inv->customer_id;
+                $amount=(float)$d['amount'];
+                $out=(float)$inv->outstanding;
+                if($amount>$out+0.0001) return $this->fail('Payment exceeds outstanding balance',['amount'=>['Maximum payment is '.$out]],422);
+                // Validate all linked package IDs before posting financial records.
+                $items = is_array($inv->items) ? $inv->items : [];
+                $packageIds = [];
+                foreach ($items as $item) {
+                    if (!is_array($item)) {
+                        return $this->fail('Invalid invoice item.', [], 422);
+                    }
+                    $packageId = $item['package_id'] ?? null;
+                    if ($packageId === null || $packageId === '') {
+                        continue; // Non-package invoice line.
+                    }
+                    if ((!is_int($packageId) && !is_string($packageId)) ||
+                        preg_match('/^[1-9][0-9]*$/D', (string) $packageId) !== 1 ||
+                        strlen((string) $packageId) > 20) {
+                        return $this->fail('Invalid invoice package reference.', [], 422);
+                    }
+                    $packageIds[] = (string) $packageId;
+                }
+                $packageIds = array_values(array_unique($packageIds, SORT_STRING));
+                $packages = collect();
+                if ($packageIds !== []) {
+                    $packages = Package::query()->whereIn('id', $packageIds)
+                        ->orderBy('id')->lockForUpdate()->get();
+                    if ($packages->count() !== count($packageIds)) {
+                        return $this->fail('Invoice package reference requires reconciliation.', [], 422);
+                    }
+                    foreach ($packages as $pkg) {
+                        if (!in_array((string) $pkg->id, $packageIds, true) ||
+                            (string) $pkg->customer_id === '' ||
+                            (string) $pkg->customer_id !== (string) $inv->customer_id) {
+                            return $this->fail('Invoice package ownership requires reconciliation.', [], 422);
+                        }
+                    }
                 }
 
-                $fullyPaid=(float)$inv->outstanding <= 0.0001;
-                $nextStatus=$fullyPaid?'Ready for Delivery':'Partially Paid';
+                $d['payment_no']='TMP-PAY-'.(string) Str::uuid();
+                $d['receipt_no']='TMP-RCP-'.(string) Str::uuid();
+                $d['status']='Confirmed';
+                $d['paid_at']=$d['paid_at']??now();
+                $p=Payment::create($d);
+                $p->payment_no='HFL-PAY-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
+                $p->receipt_no='HFL-RCP-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
+                $p->save();
+                $inv->paid_amount=(float)$inv->paid_amount+$amount;
+                $inv->outstanding=max(0,(float)$inv->grand_total-(float)$inv->paid_amount);
+                $inv->status=$inv->outstanding==0?'Paid':'Partially Paid';
+                $inv->save();
 
-                if((string)$pkg->status === $nextStatus) {
-                    continue;
-                }
-
-                $pkg->status=$nextStatus;
-                $pkg->save();
-
-                TrackingEvent::create([
-                    'tracking_number'=>$pkg->tracking_number,
-                    'package_id'=>$pkg->id,
-                    'status'=>$nextStatus,
-                    'location'=>$pkg->warehouse_location ?: $pkg->to_warehouse ?: 'Cambodia',
-                    'warehouse'=>'Cambodia Warehouse',
-                    'staff_name'=>auth()->user()?->name ?? 'Finance',
-                    'note'=>$fullyPaid
-                        ? 'Invoice fully paid; package ready for delivery'
-                        : 'Partial payment received',
-                    'event_at'=>now()
+                $in=Income::create([
+                    'income_no'=>'TMP-INC-'.(string) Str::uuid(),
+                    'payment_id'=>$p->id,'customer_id'=>$inv->customer_id,'invoice_id'=>$inv->id,'amount'=>$amount,
+                    'category'=>'Invoice Payment','description'=>'Payment for '.$inv->invoice_no,'received_at'=>$d['paid_at']
                 ]);
-            }
+                $in->income_no='HFL-INC-'.str_pad((string)$in->id,6,'0',STR_PAD_LEFT);
+                $in->save();
 
-            return $this->ok(['payment'=>$p,'invoice'=>$inv,'income'=>$in],'Payment confirmed');
-        });
+                $eligibleStatuses=['Invoiced','Partially Paid'];
+
+                foreach($packages as $pkg){
+                    if(!in_array((string)$pkg->status,$eligibleStatuses,true)) {
+                        continue;
+                    }
+
+                    $fullyPaid=(float)$inv->outstanding <= 0.0001;
+                    $nextStatus=$fullyPaid?'Ready for Delivery':'Partially Paid';
+
+                    if((string)$pkg->status === $nextStatus) {
+                        continue;
+                    }
+
+                    $pkg->status=$nextStatus;
+                    $pkg->save();
+
+                    TrackingEvent::create([
+                        'tracking_number'=>$pkg->tracking_number,
+                        'package_id'=>$pkg->id,
+                        'status'=>$nextStatus,
+                        'location'=>$pkg->warehouse_location ?: $pkg->to_warehouse ?: 'Cambodia',
+                        'warehouse'=>'Cambodia Warehouse',
+                        'staff_name'=>auth()->user()?->name ?? 'Finance',
+                        'note'=>$fullyPaid
+                            ? 'Invoice fully paid; package ready for delivery'
+                            : 'Partial payment received',
+                        'event_at'=>now()
+                    ]);
+                }
+
+                return $this->ok(['payment'=>$p,'invoice'=>$inv,'income'=>$in],'Payment confirmed');
+            }, 3);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            // Different invoices can race for the same globally unique key.
+            // The failed transaction is rolled back before this lookup.
+            $existing = Payment::where('idempotency_key', $d['idempotency_key'])->first();
+            if (!$existing) {
+                throw $e;
+            }
+            $inv = Invoice::where('is_test', false)->findOrFail($d['invoice_id']);
+            return $this->replayPayment($existing, $inv, $d);
+        }
+    }
+
+    private function replayPayment(Payment $payment, Invoice $invoice, array $request)
+    {
+        // Keep the legacy successful replay response shape. Never return a
+        // test payment or an existing payment belonging to another request.
+        $matches = !(bool) $payment->is_test
+            && (string) $payment->idempotency_key === (string) $request['idempotency_key']
+            && (string) $payment->invoice_id === (string) $invoice->id
+            && (string) $payment->customer_id === (string) $invoice->customer_id
+            && (float) $payment->amount === (float) $request['amount']
+            && (string) $payment->method === (string) $request['method']
+            && (string) ($payment->reference ?? '') === (string) ($request['reference'] ?? '')
+            && (!isset($request['customer_id']) || (string) $request['customer_id'] === (string) $payment->customer_id);
+
+        if ($matches && isset($request['paid_at'])) {
+            try {
+                $matches = \Illuminate\Support\Carbon::parse($payment->paid_at)
+                    ->equalTo(\Illuminate\Support\Carbon::parse($request['paid_at']));
+            } catch (\Exception) {
+                $matches = false;
+            }
+        }
+
+        if (!$matches) {
+            return $this->fail('Payment idempotency key conflicts with an existing request.', [], 409);
+        }
+        return $this->ok($payment, 'Payment already processed');
     }
 }
