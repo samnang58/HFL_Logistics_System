@@ -118,6 +118,18 @@ class CustomerController extends CrudController
             'sales_owner_id' => 'nullable|integer|min:1',
         ]);
 
+        // Global summaries use the same visibility scope, not the current page.
+        // Opt-in pagination callers receive these extra fields; legacy arrays do not change.
+        $summary = (clone $query)->toBase()->selectRaw(
+            "COUNT(*) AS total, "
+            . "COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'active' THEN 1 ELSE 0 END), 0) AS active, "
+            . "COALESCE(SUM(CASE WHEN TRIM(COALESCE(company_name, '')) <> '' THEN 1 ELSE 0 END), 0) AS companies"
+        )->first();
+        $groups = (clone $query)->toBase()
+            ->selectRaw("COALESCE(customer_group, 'General') AS group_name")
+            ->distinct()->orderBy('group_name')->pluck('group_name')
+            ->filter(fn ($group) => $group !== '')->values()->all();
+
         $search = trim($data['search'] ?? '');
         if ($search !== '') {
             // Treat LIKE metacharacters literally, without interpolating input.
@@ -158,15 +170,21 @@ class CustomerController extends CrudController
             $query->where('sales_owner_id', $data['sales_owner_id']);
         }
 
-        return $this->ok(
-            $query->orderByDesc('id')->paginate(
-                (int) ($data['per_page'] ?? 50),
-                ['*'],
-                'page',
-                (int) ($data['page'] ?? 1)
-            )->appends(['paginate' => 1] + $data),
-            'Customers retrieved successfully'
-        );
+        $page = $query->orderByDesc('id')->paginate(
+            (int) ($data['per_page'] ?? 50),
+            ['*'],
+            'page',
+            (int) ($data['page'] ?? 1)
+        )->appends(['paginate' => 1] + $data)->toArray();
+        $page['stats'] = [
+            'total' => (int) $summary->total,
+            'active' => (int) $summary->active,
+            'inactive' => (int) $summary->total - (int) $summary->active,
+            'companies' => (int) $summary->companies,
+        ];
+        $page['groups'] = $groups;
+
+        return $this->ok($page, 'Customers retrieved successfully');
     }
 
     public function show360($id)

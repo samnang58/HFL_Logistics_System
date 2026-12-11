@@ -1,4 +1,5 @@
 import apiClient from "../api/apiClient.js";
+import { customerPageParams, parseCustomerPage } from './customerPagination.mjs';
 
 function unwrap(response) {
   const payload = response?.data ?? response;
@@ -48,6 +49,12 @@ export async function listCustomers(filters = {}) {
   const data = unwrap(response);
 
   return Array.isArray(data) ? data : [];
+}
+
+// Only Customer Management opts into the new response shape.
+export async function listCustomerPage(filters = {}) {
+  const response = await apiClient.get('/customers', customerPageParams(filters));
+  return parseCustomerPage(response);
 }
 
 export async function getCustomerIdPrefixes() {

@@ -1,5 +1,5 @@
 import { useLanguage } from "../i18n/LanguageContext.jsx";
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Eye,
@@ -19,7 +19,7 @@ import {
 import {
   createCustomer,
   deleteCustomer,
-  listCustomers,
+  listCustomerPage,
   updateCustomer,
   getSalesOwners,
   getCurrentUser,
@@ -362,6 +362,12 @@ export default function CustomerManagement() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pageInfo, setPageInfo] = useState({ total: 0, last_page: 1 });
+  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, companies: 0 });
+  const [groups, setGroups] = useState([]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [listError, setListError] = useState('');
   const [salesUsers, setSalesUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [customerPrefixes, setCustomerPrefixes] = useState(['HFL', 'SDL']);
@@ -441,64 +447,66 @@ export default function CustomerManagement() {
     };
   }, [modal, selected?.id]);
 
-  async function loadData() {
-    try {
-      setLoading(true);
-      setErrorMessage('');
-
-      const [
-        customerResponse,
-        salesResponse,
-        meResponse,
-      ] = await Promise.all([
-        listCustomers(),
-        getSalesOwners(),
-        getCurrentUser(),
-      ]);
-
-      const customerData =
-        unwrap(customerResponse);
-
-      const salesData =
-        unwrap(salesResponse);
-
-      setCurrentUser(meResponse || null);
-
-      const normalizedCustomers =
-        Array.isArray(customerData)
-          ? customerData.map(normalizeCustomer)
-          : [];
-
-      const normalizedSales =
-        Array.isArray(salesData)
-          ? salesData
-          : [];
-
-      setRows(normalizedCustomers);
-      setSalesUsers(normalizedSales);
-    } catch (error) {
-      console.error(
-        'Customer API error:',
-        error
-      );
-
-      setErrorMessage(
-        error?.message ||
-          'Failed to load customer data.'
-      );
-    } finally {
-      setLoading(false);
-    }
+  // A refresh after any mutation re-reads the first filtered page and global totals.
+  function loadData() {
+    setLoading(true);
+    setPage(1);
+    setRefreshVersion((version) => version + 1);
   }
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    setLoading(true);
+    setListError('');
+    const timer = setTimeout(async () => {
+      try {
+        const result = await listCustomerPage({ search, group, status, salesOwner, page });
+        if (cancelled) return;
+        if (page > result.last_page) {
+          setPage(result.last_page);
+          return;
+        }
+        setRows(result.data.map(normalizeCustomer));
+        setPageInfo({ total: result.total, last_page: result.last_page });
+        setStats(result.stats);
+        setGroups(result.groups);
+        setLoading(false);
+      } catch (error) {
+        if (cancelled) return;
+        setRows([]);
+        setPageInfo({ total: 0, last_page: 1 });
+        setListError(error?.message || 'Failed to load customer data.');
+        setLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, group, status, salesOwner, page, refreshVersion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([getSalesOwners(), getCurrentUser()])
+      .then(([salesResponse, meResponse]) => {
+        if (cancelled) return;
+        const salesData = unwrap(salesResponse);
+        setSalesUsers(Array.isArray(salesData) ? salesData : []);
+        setCurrentUser(meResponse || null);
+      })
+      .catch((error) => {
+        if (!cancelled) setErrorMessage(error?.message || 'Failed to load sales owners.');
+      });
     getCustomerIdPrefixes()
       .then((data) => {
+        if (cancelled) return;
         const prefixes = data.filter((p) => typeof p === 'string' && CUSTOMER_PREFIX_PATTERN.test(p));
         if (prefixes.length) setCustomerPrefixes(prefixes);
       })
-      .catch(() => setPrefixError('Could not load saved prefixes. Please refresh or ask an administrator.'));
+      .catch(() => {
+        if (!cancelled) setPrefixError('Could not load saved prefixes. Please refresh or ask an administrator.');
+      });
+    return () => { cancelled = true; };
   }, []);
 
   async function registerCustomerPrefix() {
@@ -530,105 +538,8 @@ export default function CustomerManagement() {
     }
   }
 
-  const groups = useMemo(() => {
-    const values = rows
-      .map(
-        (customer) =>
-          customer.customerGroup
-      )
-      .filter(Boolean);
-
-    return [
-      ...new Set(values),
-    ].sort();
-  }, [rows]);
-
   const salesOwners = salesUsers;
-
-  const filteredRows = useMemo(() => {
-    const keyword =
-      search.trim().toLowerCase();
-
-    return rows.filter((customer) => {
-      const ownerName =
-        getSalesOwnerName(customer);
-
-      const matchesSearch =
-        !keyword ||
-        [
-          customer.customerId,
-          customer.customerCode,
-          customer.username,
-          customer.fullName,
-          customer.companyName,
-          customer.phone,
-          customer.email,
-          ownerName,
-        ]
-          .filter(Boolean)
-          .some((value) =>
-            String(value)
-              .toLowerCase()
-              .includes(keyword)
-          );
-
-      const matchesGroup =
-        group === 'All Groups' ||
-        customer.customerGroup === group;
-
-      const matchesStatus =
-        status === 'All Status' ||
-        customer.status === status;
-
-      const matchesSales =
-        salesOwner === 'All Sales' ||
-        String(
-          customer.salesOwnerId || ''
-        ) === String(salesOwner);
-
-      return (
-        matchesSearch &&
-        matchesGroup &&
-        matchesStatus &&
-        matchesSales
-      );
-    });
-  }, [
-    rows,
-    search,
-    group,
-    status,
-    salesOwner,
-  ]);
-
-  const stats = useMemo(() => {
-    const total = rows.length;
-
-    const active = rows.filter(
-      (customer) =>
-        String(customer.status)
-          .toLowerCase() === 'active'
-    ).length;
-
-    const inactive = rows.filter(
-      (customer) =>
-        String(customer.status)
-          .toLowerCase() !== 'active'
-    ).length;
-
-    const companies = rows.filter(
-      (customer) =>
-        String(customer.companyName || '')
-          .trim()
-    ).length;
-
-    return {
-      total,
-      active,
-      inactive,
-      companies,
-    };
-  }, [rows]);
+  const filteredRows = rows; // Already filtered and paginated by the API.
 
   function openCreate() {
     setShowPassword(false);
@@ -702,17 +613,7 @@ export default function CustomerManagement() {
         return;
       }
 
-      const manualId = `${prefix}${number}`;
-      const alreadyUsed = rows.some((customer) =>
-        String(customer.id) !== String(selected?.id ?? '') &&
-        [customer.customerId, customer.customerCode].some((value) =>
-          String(value || '').toUpperCase() === manualId
-        )
-      );
-      if (alreadyUsed) {
-        setErrorMessage('This Customer ID already exists. Please choose another.');
-        return;
-      }
+      // The server validates uniqueness across all customers, not just this page.
     }
 
     if (!form.salesOwnerId) {
@@ -886,6 +787,7 @@ export default function CustomerManagement() {
   }
 
   function resetFilters() {
+    setPage(1);
     setSearch('');
     setGroup('All Groups');
     setStatus('All Status');
@@ -1027,11 +929,10 @@ export default function CustomerManagement() {
 
               <input
                 value={search}
-                onChange={(event) =>
-                  setSearch(
-                    event.target.value
-                  )
-                }
+                onChange={(event) => {
+                  setPage(1);
+                  setSearch(event.target.value);
+                }}
                 placeholder={t("Search customer, ID, phone, email...")}
                 className={cn(
                   input,
@@ -1042,19 +943,18 @@ export default function CustomerManagement() {
 
             <select
               value={group}
-              onChange={(event) =>
-                setGroup(
-                  event.target.value
-                )
-              }
+              onChange={(event) => {
+                setPage(1);
+                setGroup(event.target.value);
+              }}
               className={input}
             >
               <option value="All Groups">{t("All Groups")}</option>
 
               {groups.map((item) => (
                 <option
-                  key={t(item)}
-                  value={t(item)}
+                  key={item}
+                  value={item}
                 >
                   {t(item)}
                 </option>
@@ -1063,11 +963,10 @@ export default function CustomerManagement() {
 
             <select
               value={status}
-              onChange={(event) =>
-                setStatus(
-                  event.target.value
-                )
-              }
+              onChange={(event) => {
+                setPage(1);
+                setStatus(event.target.value);
+              }}
               className={input}
             >
               <option value="All Status">{t("All Status")}</option>
@@ -1081,11 +980,10 @@ export default function CustomerManagement() {
 
             <select
               value={salesOwner}
-              onChange={(event) =>
-                setSalesOwner(
-                  event.target.value
-                )
-              }
+              onChange={(event) => {
+                setPage(1);
+                setSalesOwner(event.target.value);
+              }}
               className={input}
             >
               <option value="All Sales">
@@ -1127,7 +1025,7 @@ export default function CustomerManagement() {
               </h2>
 
               <p className="text-xs text-slate-500 mt-1">
-                {t("Showing")} {filteredRows.length} {t("of")} {rows.length} {t("customers")}
+                {t("Showing")} {filteredRows.length} {t("of")} {pageInfo.total} {t("customers")}
               </p>
             </div>
 
@@ -1183,6 +1081,11 @@ export default function CustomerManagement() {
                       {t("Loading customers...")}
                     </td>
                   </tr>
+                ) : listError ? (
+                  <tr><td colSpan="7" className="px-5 py-8 text-center text-red-700">
+                    <p>{t(listError)}</p>
+                    <Button onClick={loadData}>{t("Retry")}</Button>
+                  </td></tr>
                 ) : filteredRows.length === 0 ? (
                   <tr>
                     <td
@@ -1367,6 +1270,17 @@ export default function CustomerManagement() {
               </tbody>
 
             </table>
+          </div>
+          <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-3">
+            <Button disabled={loading || Boolean(listError) || page <= 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}>
+              {t("Previous")}
+            </Button>
+            <span className="text-sm text-slate-600">{t("Page")} {page} / {pageInfo.last_page}</span>
+            <Button disabled={loading || Boolean(listError) || page >= pageInfo.last_page}
+              onClick={() => setPage((value) => value + 1)}>
+              {t("Next")}
+            </Button>
           </div>
         </div>
 
