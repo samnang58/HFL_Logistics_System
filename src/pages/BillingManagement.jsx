@@ -19,7 +19,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
-import apiClient from '../api/apiClient.js';
+import apiClient, { API_URL } from '../api/apiClient.js';
+import { hasPendingPayment, submitPaymentAttempt } from '../services/paymentRetry.mjs';
 
 import {
   listInvoices,
@@ -412,39 +413,23 @@ function PaymentModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const pending = hasPendingPayment(invoice.id, API_URL);
   const submit = async (event) => {
     event.preventDefault();
-
-    const payment = Number(amount);
-
-    if (
-      !Number.isFinite(payment) ||
-      payment <= 0 ||
-      payment > invoice.outstanding
-    ) {
-      setError('Please enter a valid payment amount.');
-      return;
-    }
-
+    if (loading) return;
     setLoading(true);
     setError('');
-
     try {
-      await createPayment({
+      const result = await submitPaymentAttempt({
         invoice_id: invoice.id,
         customer_id: invoice.customerId,
-        amount: payment,
+        amount: Number(amount),
         method,
-        reference: reference || undefined,
-        idempotency_key:
-          `HFL-${invoice.id}-${Date.now()}`,
-      });
-
-      await onDone();
+        reference,
+      }, { scope: API_URL, maxAmount: invoice.outstanding, send: createPayment, refresh: onDone });
+      if (result === 'refreshed') alert(t('Previous payment confirmed; no new payment submitted.'));
     } catch (err) {
-      setError(
-        getErrorMessage(err, 'Unable to save payment.')
-      );
+      setError(getErrorMessage(err, 'Unable to save payment.'));
     } finally {
       setLoading(false);
     }
@@ -454,6 +439,7 @@ function PaymentModal({
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
       <form
         onSubmit={submit}
+        noValidate={pending}
         className="bg-white rounded-2xl p-5 w-full max-w-md"
       >
         <div className="flex justify-between items-start">
@@ -478,6 +464,8 @@ function PaymentModal({
           </button>
         </div>
 
+        {pending && <p role="status" className="mt-2 text-sm text-amber-700">{t("Unresolved payment attempt. Retry with the same details or reconcile payment history before recording another payment.")}</p>}
+
         <label className="block mt-4 text-xs">
           {t("Amount")}
 
@@ -488,6 +476,7 @@ function PaymentModal({
             min="0.01"
             max={invoice.outstanding}
             step="0.01"
+            disabled={loading}
             value={amount}
             onChange={(e) =>
               setAmount(e.target.value)
@@ -500,6 +489,7 @@ function PaymentModal({
           {t("Payment Method")}
 
           <select
+            disabled={loading}
             value={method}
             onChange={(e) =>
               setMethod(e.target.value)
@@ -518,6 +508,7 @@ function PaymentModal({
           {t("Reference")}
 
           <input
+            disabled={loading}
             value={reference}
             onChange={(e) =>
               setReference(e.target.value)
@@ -550,7 +541,7 @@ function PaymentModal({
           >
             {loading
               ? t("Saving...")
-              : t("Save Payment")}
+              : pending ? t("Retry / Check Payment") : t("Save Payment")}
           </button>
         </div>
       </form>
@@ -1089,8 +1080,10 @@ export default function BillingManagement({
       setQuotations(
         getArray(quotationResult).map(normalizeQuotation)
       );
+      return true;
     } catch (error) {
       alert(t(getErrorMessage(error, 'Unable to load billing data.')));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -2354,8 +2347,9 @@ export default function BillingManagement({
           invoice={pay}
           onClose={() => setPay(null)}
           onDone={async () => {
-            setPay(null);
-            await load();
+            const refreshed = await load();
+            if (refreshed) setPay(null);
+            return refreshed;
           }}
         />
       )}
