@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { formatHflDateTime } from '../utils/dateTime.js';
 import { ProductThumb } from '../components/ProductImages.jsx';
+import { packagePhotoSelectionError } from '../services/packagePhotoLimits.mjs';
 import {
   createPackage,
   listPackagesPage,
@@ -183,7 +184,12 @@ function PhotoManager({ pkg, onChanged }) {
   const onPick = async (event) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (!files.length) return;
+    if (!files.length || busy) return;
+    const selectionError = packagePhotoSelectionError(files, custom.length);
+    if (selectionError) {
+      setMessage(selectionError);
+      return;
+    }
 
     setBusy(true);
     setMessage("");
@@ -221,7 +227,7 @@ function PhotoManager({ pkg, onChanged }) {
         </div>
         <label className={`inline-flex h-9 cursor-pointer items-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 ${busy ? "opacity-50 pointer-events-none" : ""}`}>
           {t(busy ? "Working..." : "+ Upload photo")}
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={onPick} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} className="hidden" onChange={onPick} />
         </label>
       </div>
 
@@ -230,16 +236,17 @@ function PhotoManager({ pkg, onChanged }) {
       <div className="mt-3 grid grid-cols-4 gap-3 sm:grid-cols-6">
         {china.map((src) => (
           <div key={src} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200">
-            <img src={src} alt={t("China")} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+            <img src={src} alt={t("China")} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
             <span className="absolute bottom-0 left-0 rounded-tr bg-black/70 px-1 text-[9px] font-bold text-white">{t("China")}</span>
           </div>
         ))}
         {custom.map((src) => (
           <div key={src} className="relative aspect-square overflow-hidden rounded-lg border border-slate-200">
-            <img src={src} alt={t("Uploaded")} className="h-full w-full object-cover" />
+            <img src={src} alt={t("Uploaded")} loading="lazy" decoding="async" className="h-full w-full object-cover" />
             <button
               type="button"
               onClick={() => remove(src)}
+              disabled={busy}
               className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white"
               title={t("Remove")}
             >

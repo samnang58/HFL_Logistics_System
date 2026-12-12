@@ -81,6 +81,16 @@ class CustomerController extends CrudController
                 'createdBy:id,name,email,role'
             ]);
 
+        // Opt-in response shape: existing dropdown and legacy consumers
+        // continue to receive the original array until individually migrated.
+        if ($request->has('paginate')) {
+            $request->validate(['paginate' => 'required|boolean']);
+
+            if ($request->boolean('paginate')) {
+                return $this->paginatedCustomers($request, $query);
+            }
+        }
+
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 foreach ($this->searchColumns() as $column) {
@@ -93,6 +103,100 @@ class CustomerController extends CrudController
             $query->orderByDesc('id')->get(),
             'Customers retrieved successfully'
         );
+    }
+
+    private function paginatedCustomers(
+        Request $request,
+        \Illuminate\Database\Eloquent\Builder $query
+    ) {
+        $data = $request->validate([
+            'search' => 'nullable|string|max:100',
+            'page' => 'sometimes|required|integer|min:1|max:100000',
+            'per_page' => 'sometimes|required|integer|min:1|max:100',
+            'customer_group' => 'nullable|string|max:255',
+            'status' => 'nullable|in:Active,Inactive',
+            'sales_owner_id' => 'nullable|integer|min:1',
+        ]);
+
+        // Global summaries use the same visibility scope, not the current page.
+        // Opt-in pagination callers receive these extra fields; legacy arrays do not change.
+        // Compute global totals and group choices in one database round trip.
+        // Empty group names contribute to totals, but not to the group choices.
+        $groupSummaries = (clone $query)->toBase()->selectRaw(
+            "COALESCE(customer_group, 'General') AS group_name, "
+            . "COUNT(*) AS total, "
+            . "COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'active' THEN 1 ELSE 0 END), 0) AS active, "
+            . "COALESCE(SUM(CASE WHEN TRIM(COALESCE(company_name, '')) <> '' THEN 1 ELSE 0 END), 0) AS companies"
+        )->groupByRaw("COALESCE(customer_group, 'General')")
+            ->orderBy('group_name')->get();
+        $summary = (object) [
+            'total' => 0, 'active' => 0, 'companies' => 0,
+        ];
+        $groups = [];
+        foreach ($groupSummaries as $group) {
+            $summary->total += (int) $group->total;
+            $summary->active += (int) $group->active;
+            $summary->companies += (int) $group->companies;
+            if ($group->group_name !== '') {
+                $groups[] = $group->group_name;
+            }
+        }
+
+        $search = trim($data['search'] ?? '');
+        if ($search !== '') {
+            // Treat LIKE metacharacters literally, without interpolating input.
+            $pattern = '%' . strtr($search, [
+                '!' => '!!', '%' => '!%', '_' => '!_',
+            ]) . '%';
+
+            $query->where(function ($q) use ($pattern) {
+                foreach ($this->searchColumns() as $column) {
+                    $q->orWhereRaw("{$column} LIKE ? ESCAPE '!'", [$pattern]);
+                }
+                $q->orWhereRaw("sales_owner LIKE ? ESCAPE '!'", [$pattern]);
+                $q->orWhereHas('salesOwner', function ($owner) use ($pattern) {
+                    $owner->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
+                });
+            });
+        }
+
+        if (isset($data['customer_group'])) {
+            $query->where(function ($q) use ($data) {
+                $q->where('customer_group', $data['customer_group']);
+                if ($data['customer_group'] === 'General') {
+                    $q->orWhereNull('customer_group');
+                }
+            });
+        }
+
+        if (isset($data['status'])) {
+            $query->where(function ($q) use ($data) {
+                $q->where('status', $data['status']);
+                if ($data['status'] === 'Active') {
+                    $q->orWhereNull('status');
+                }
+            });
+        }
+
+        if (isset($data['sales_owner_id'])) {
+            $query->where('sales_owner_id', $data['sales_owner_id']);
+        }
+
+        $page = $query->orderByDesc('id')->paginate(
+            (int) ($data['per_page'] ?? 50),
+            ['*'],
+            'page',
+            (int) ($data['page'] ?? 1)
+        )->appends(['paginate' => 1] + $data)->toArray();
+        $page['stats'] = [
+            'total' => (int) $summary->total,
+            'active' => (int) $summary->active,
+            'inactive' => (int) $summary->total - (int) $summary->active,
+            'companies' => (int) $summary->companies,
+        ];
+        $page['groups'] = $groups;
+
+        return $this->ok($page, 'Customers retrieved successfully');
     }
 
     public function show360($id)

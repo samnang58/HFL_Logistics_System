@@ -3,6 +3,7 @@ import React,{useEffect,useState} from "react";
 import {RefreshCw,CheckCircle2,AlertTriangle,Database,Clock3,Activity,Play,Eye,Server} from "lucide-react";
 import { formatHflDateTime } from "../utils/dateTime.js";
 import {chinaSyncApi} from "../services/chinaSyncApi.js";
+import apiClient from "../api/apiClient.js";
 import ChinaSyncMonitor, {useChinaSyncMonitor} from "../components/ChinaSyncMonitor.jsx";
 
 const fmt=(v)=>formatHflDateTime(v);
@@ -16,7 +17,7 @@ export default function ChinaApiSync(){
     return translated === key ? value : translated;
   };
  const [status,setStatus]=useState(null),[logs,setLogs]=useState([]),[mockBusy,setMockBusy]=useState(false),[msg,setMsg]=useState(""),[filters,setFilters]=useState({inside_no:"",date_from:"",date_to:""}),[mockStatus,setMockStatus]=useState(null);
- const load=async()=>{try{const [s,l,m]=await Promise.all([chinaSyncApi.status(),chinaSyncApi.logs({per_page:10}), (await import("../api/apiClient.js")).default.get("/china-sync/mock/status")]);setStatus(s);setLogs(l?.data??[]);setMockStatus(m?.data??m)}catch(e){setMsg(e.message)}};
+ const load=async()=>{try{const [s,l,m]=await Promise.all([chinaSyncApi.status(),chinaSyncApi.logs({per_page:10}), apiClient.get("/china-sync/mock/status")]);setStatus(s);setLogs(l?.data??[]);setMockStatus(m?.data??m)}catch(e){setMsg(e.message)}};
  useEffect(()=>{load()},[]);
   const sync = useChinaSyncMonitor();
   const busy = sync.busy;

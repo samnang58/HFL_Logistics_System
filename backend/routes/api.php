@@ -65,7 +65,6 @@ Route::prefix('v1')->group(function () {
         Route::get('/customer/bookings', [CustomerShipmentController::class, 'bookings']);
         Route::get('/customer/reports', [CustomerShipmentController::class, 'reports']);
         Route::get('/customer/shipments', [CustomerShipmentController::class, 'index']);
-        Route::get('/customer/shipments/counts', [CustomerShipmentController::class, 'counts']);
         Route::get('/customer/shipments/{trackingNumber}', [CustomerShipmentController::class, 'show']);
         Route::get('/customer/shipments/{trackingNumber}/tracking', [CustomerShipmentController::class, 'tracking']);
 

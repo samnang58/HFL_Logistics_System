@@ -37,16 +37,32 @@ final class InvoiceDocumentController extends ApiController
             'hfl_private', 'hfl_spaces_private',
         ], true), 503);
 
+        $cfg = config('filesystems.disks.'.$name);
+        abort_unless(
+            is_array($cfg)
+            && ($cfg['visibility'] ?? null) === 'private'
+            && ($cfg['directory_visibility'] ?? null) === 'private'
+            && ($cfg['throw'] ?? null) === true,
+            503
+        );
+
         if ($name === 'hfl_private') {
-            abort_unless(app()->environment('local', 'testing'), 503);
+            abort_unless(
+                app()->environment('local', 'testing')
+                && ($cfg['driver'] ?? null) === 'local'
+                && ($cfg['root'] ?? null) === storage_path('app/private/hfl-documents')
+                && ($cfg['serve'] ?? null) === false,
+                503
+            );
         } else {
-            $cfg = config('filesystems.disks.hfl_spaces_private');
             $region = $cfg['region'] ?? '';
             $endpoint = $cfg['endpoint'] ?? '';
             $bucket = $cfg['bucket'] ?? '';
 
             abort_unless(
-                is_string($region)
+                ($cfg['driver'] ?? null) === 's3'
+                && ($cfg['use_path_style_endpoint'] ?? null) === false
+                && is_string($region)
                 && preg_match('/\A[a-z]{3}[0-9]+\z/', $region)
                 && $endpoint === "https://{$region}.digitaloceanspaces.com"
                 && is_string($bucket)
@@ -54,14 +70,16 @@ final class InvoiceDocumentController extends ApiController
                 && is_string($cfg['key'] ?? null)
                 && trim($cfg['key']) !== ''
                 && is_string($cfg['secret'] ?? null)
-                && trim($cfg['secret']) !== ''
-                && ($cfg['visibility'] ?? null) === 'private'
-                && ($cfg['throw'] ?? null) === true,
+                && trim($cfg['secret']) !== '',
                 503
             );
         }
 
-        return Storage::disk($name);
+        try {
+            return Storage::disk($name);
+        } catch (\Throwable $e) {
+            abort(503, 'Private document storage unavailable.');
+        }
     }
 
     public function index(Request $request, $id)
@@ -147,7 +165,12 @@ final class InvoiceDocumentController extends ApiController
         $path = 'invoices/'.$key.'/'.$record->id.'.pdf';
         $disk = $this->disk($record->disk);
 
-        abort_unless($disk->exists($path), 404);
+        try {
+            $exists = $disk->exists($path);
+        } catch (\Throwable $e) {
+            abort(503, 'Private document storage unavailable.');
+        }
+        abort_unless($exists, 404);
 
         // Verify the complete object before sending any bytes to the client.
         abort_unless((int) $record->size_bytes > 0

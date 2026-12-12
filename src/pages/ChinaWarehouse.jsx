@@ -4,7 +4,7 @@ import {Warehouse,Search,RefreshCw,Package,Boxes,Weight,MapPin,ArrowRight,ScanLi
 import { formatHflDateTime } from "../utils/dateTime.js";
 import {listChinaPackages} from "../services/chinaSyncApi.js";
 import {scanPackage,receiveChinaPackage} from "../services/packageApiService.js";
-import {getContainer} from "../services/containerApi.js";
+import {getContainer,listContainers} from "../services/containerApi.js";
 const num=(v,d=3)=>Number(v||0).toLocaleString("en-US",{maximumFractionDigits:d});
 const fmt=(v)=>formatHflDateTime(v);
 export default function ChinaWarehouse(){
@@ -17,7 +17,7 @@ export default function ChinaWarehouse(){
  const stats={packages:filtered.length,cbm:filtered.reduce((a,p)=>a+Number(p.total_cbm||0),0),weight:filtered.reduce((a,p)=>a+Number(p.total_weight||0),0),containers:new Set(filtered.map(p=>p.china_container_number).filter(Boolean)).size};
  const openContainer=async(no)=>{setSelected(no);try{setContainer(await getContainerByNumber(no))}catch(e){setContainer(null)}};
  const openScanned=async(value)=>{try{const p=await scanPackage(value);setScanOpen(false);setSelected(null);setContainer(null);window.dispatchEvent(new CustomEvent("hfl:china-package-open",{detail:p})); alert(t("Found {id}. Current status: {status}").replace(/\{(id|status)\}/g, (_, key) => key === "id" ? (p.packageId||p.trackingNumber||t("package")) : t(p.status||"—")));}catch(e){setError(e.message||"Package not found.")}};
- const getContainerByNumber=async(no)=>{const c=await (await import("../services/containerApi.js")).listContainers({search:no,per_page:10});return c.find(x=>x.container_number===no)||c[0]};
+ const getContainerByNumber=async(no)=>{const c=await listContainers({search:no,per_page:10});return c.find(x=>x.container_number===no)||c[0]};
  return <div className="space-y-5">
   <div className="flex flex-wrap justify-between gap-4"><div><div className="flex items-center gap-2"><Warehouse className="text-blue-600"/><h1 className="text-2xl font-bold">{t("China Warehouse")}</h1></div><p className="mt-1 text-sm text-slate-500">{t("Live HFL view of packages synchronized from China.")}</p></div><div className="flex gap-2"><button onClick={()=>setScanOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"><ScanLine size={16}/>{t("Scan Package")}</button><button onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold"> <RefreshCw size={16} className={loading?"animate-spin":""}/>{t("Refresh")}</button></div></div>
   <div className="grid gap-4 md:grid-cols-4"><Stat icon={Package} label="Packages" value={stats.packages}/><Stat icon={Boxes} label="Containers" value={stats.containers}/><Stat icon={Warehouse} label="Total CBM" value={num(stats.cbm)}/><Stat icon={Weight} label="Total Weight" value={`${num(stats.weight,2)} kg`}/></div>

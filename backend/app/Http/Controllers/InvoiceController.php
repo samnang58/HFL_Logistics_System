@@ -97,43 +97,38 @@ class InvoiceController extends CrudController
     }
 
     // --------------------------------------------------------
-    // UPDATE INVOICE - PRESERVE EXISTING CRUD BEHAVIOR
+    // UPDATE INVOICE - NON-FINANCIAL FIELDS ONLY
     // --------------------------------------------------------
 
     public function update(Request $request, $id)
     {
-        $invoice = Invoice::where('is_test', false)
-            ->findOrFail($id);
-
-        if ($this->isVoided($invoice->status)) {
+        // Financial and identity fields require a dedicated billing workflow.
+        // Reject rather than silently ignore unsupported changes.
+        $unsupported = array_diff(array_keys($request->all()), ['due_date']);
+        if ($unsupported !== []) {
             return $this->fail(
-                'Void invoices cannot be edited.',
+                'Only the due date can be edited here. Use the approved billing workflow for financial corrections.',
                 [],
                 422
             );
         }
 
-        $rules = $this->rules;
+        $data = $request->validate(['due_date' => 'required|date']);
 
-        // Never let a generic update bypass the Void workflow.
-        unset($rules['status']);
+        return DB::transaction(function () use ($data, $id) {
+            $invoice = Invoice::where('is_test', false)
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        foreach ($rules as $key => $rule) {
-            $rules[$key] = str_replace(
-                'required|',
-                '',
-                $rule
-            );
-        }
+            if ($this->isVoided($invoice->status)) {
+                return $this->fail('Void invoices cannot be edited.', [], 422);
+            }
 
-        $invoice->update(
-            $request->validate($rules)
-        );
+            $invoice->due_date = $data['due_date'];
+            $invoice->save();
 
-        return $this->ok(
-            $invoice->fresh(),
-            'Updated'
-        );
+            return $this->ok($invoice->fresh(), 'Updated');
+        });
     }
 
     // --------------------------------------------------------
@@ -244,7 +239,7 @@ class InvoiceController extends CrudController
                     ->whereNotIn('status', [
                         'Void', 'Voided', 'Cancelled',
                     ])
-                    ->get()
+                    ->lazyById(250)
                     ->contains(function ($other) use ($package) {
                         $otherItems = is_array($other->items)
                             ? $other->items
@@ -450,9 +445,24 @@ class InvoiceController extends CrudController
                 );
             }
 
+            // Conservative release policy: a posted payment must be resolved
+            // through Finance before editing invoice amounts or package data.
+            if ((float) $invoice->paid_amount > 0
+                || in_array(strtolower(trim((string) $invoice->status)), ['paid', 'partially paid'], true)
+                || Payment::forInvoiceIds([$invoice->id])->exists()) {
+                return $this->fail('Invoice has payment history; financial correction requires reconciliation.', [], 422);
+            }
+
             $items = is_array($invoice->items)
                 ? $invoice->items
                 : [];
+
+            $shippingCount = collect($items)->filter(
+                fn ($item) => is_array($item) && strtolower((string) ($item['type'] ?? '')) === 'shipping'
+            )->count();
+            if ($shippingCount !== 1 || !empty($invoice->meta['combined'])) {
+                return $this->fail('Only a single-package invoice can use this billing edit workflow.', [], 422);
+            }
 
             $shippingIndex = collect($items)->search(
                 fn ($item) =>
@@ -472,13 +482,49 @@ class InvoiceController extends CrudController
             }
 
             $shippingItem = $items[$shippingIndex];
+            $packageId = $shippingItem['package_id'] ?? null;
 
-            $packageId =
-                $shippingItem['package_id'] ?? null;
+            if ((!is_int($packageId) && !is_string($packageId))
+                || preg_match('/^[1-9][0-9]*$/D', (string) $packageId) !== 1
+                || strlen((string) $packageId) > 20) {
+                return $this->fail('Invalid invoice package reference.', [], 422);
+            }
 
-            $package = $packageId
-                ? Package::find($packageId)
-                : null;
+            // The existing editor rebuilds fee lines, so never discard a manual
+            // line, an unknown fee, or another package's line in this workflow.
+            $knownFees = [
+                'Delivery Fee', 'Handling Fee', 'Warehouse Fee', 'Other Fee',
+                'Local Delivery Fee', 'China Tax Refund Fee', 'Cambodia Crane Fee',
+                'China Pickup Fee', 'China Document Review Fee', 'Wood Crating Fee',
+            ];
+            $seenFees = [];
+            foreach ($items as $index => $item) {
+                if (!is_array($item)
+                    || (!is_int($item['package_id'] ?? null) && !is_string($item['package_id'] ?? null))
+                    || (string) $item['package_id'] !== (string) $packageId) {
+                    return $this->fail('Invoice item references require reconciliation.', [], 422);
+                }
+                if ($index === $shippingIndex) {
+                    continue;
+                }
+                $label = $item['description'] ?? null;
+                if (strtolower((string) ($item['type'] ?? '')) !== 'fee'
+                    || !in_array($label, $knownFees, true)
+                    || in_array($label, $seenFees, true)) {
+                    return $this->fail('Invoice contains unsupported or duplicate fee lines; reconciliation required.', [], 422);
+                }
+                $seenFees[] = $label;
+            }
+
+            // Same lock order as the payment workflow: invoice, then package.
+            $package = Package::query()->lockForUpdate()->find($packageId);
+            if (!$package || (string) $package->id !== (string) $packageId
+                || trim((string) $package->customer_id) === ''
+                || (string) $package->customer_id !== (string) $invoice->customer_id
+                || (bool) $package->is_test
+                || in_array(strtolower(trim((string) $package->status)), ['delivered', 'cancelled', 'returned', 'ready for delivery', 'partially paid'], true)) {
+                return $this->fail('Invoice package ownership or status requires reconciliation.', [], 422);
+            }
 
             $snapshot = is_array(
                 $invoice->pricing_snapshot
@@ -881,13 +927,18 @@ class InvoiceController extends CrudController
         $invoice = DB::transaction(function () use ($data) {
             $items = collect($data['items']);
 
+            // One classification per line: shipping takes precedence.
+            $isShipping = static fn ($item) =>
+                ($item['type'] ?? '') === 'shipping';
+            $isOtherFee = static fn ($item) =>
+                !$isShipping($item) && (
+                    strtolower((string) ($item['type'] ?? '')) === 'other_fee'
+                    || strtolower((string) ($item['description'] ?? '')) === 'other fee'
+                );
+
             $shippingFee = round(
                 $items
-                    ->filter(
-                        fn ($item) =>
-                            ($item['type'] ?? '')
-                            === 'shipping'
-                    )
+                    ->filter($isShipping)
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -897,20 +948,7 @@ class InvoiceController extends CrudController
 
             $otherFee = round(
                 $items
-                    ->filter(function ($item) {
-                        $type = strtolower(
-                            (string) ($item['type'] ?? '')
-                        );
-
-                        $description = strtolower(
-                            (string) (
-                                $item['description'] ?? ''
-                            )
-                        );
-
-                        return $type === 'other_fee'
-                            || $description === 'other fee';
-                    })
+                    ->filter($isOtherFee)
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -920,16 +958,9 @@ class InvoiceController extends CrudController
 
             $subtotal = round(
                 $items
-                    ->reject(function ($item) {
-                        return (
-                            $item['type'] ?? ''
-                        ) === 'shipping'
-                            || strtolower(
-                                (string) (
-                                    $item['description'] ?? ''
-                                )
-                            ) === 'other fee';
-                    })
+                    ->reject(static fn ($item) =>
+                        $isShipping($item) || $isOtherFee($item)
+                    )
                     ->sum(
                         fn ($item) =>
                             (float) ($item['amount'] ?? 0)
@@ -1066,7 +1097,7 @@ class InvoiceController extends CrudController
                     'Voided',
                     'Cancelled',
                 ])
-                ->get()
+                ->lazyById(250)
                 ->first(function ($invoice) use ($package) {
                     $items = is_array($invoice->items)
                         ? $invoice->items

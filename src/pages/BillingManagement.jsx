@@ -19,7 +19,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
-import apiClient from '../api/apiClient.js';
+import apiClient, { API_URL } from '../api/apiClient.js';
+import { hasPendingPayment, submitPaymentAttempt, paymentDecimal, paymentMoney, hasOutstandingPayment } from '../services/paymentRetry.mjs';
 
 import {
   listInvoices,
@@ -56,6 +57,7 @@ const normalizeInvoice = (x) => ({
   grandTotal: Number(x.grand_total ?? x.grandTotal ?? 0),
   paidAmount: Number(x.paid_amount ?? x.paidAmount ?? 0),
   outstanding: Number(x.outstanding ?? 0),
+  outstandingExact: x.outstanding,
   items: Array.isArray(x.items) ? x.items : [],
 });
 
@@ -404,7 +406,7 @@ function PaymentModal({
 }) {
   const { t } = useLanguage();
   const [amount, setAmount] = useState(
-    String(invoice.outstanding)
+    paymentDecimal(invoice.outstandingExact) ?? ''
   );
 
   const [method, setMethod] = useState('Cash');
@@ -412,39 +414,23 @@ function PaymentModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const pending = hasPendingPayment(invoice.id, API_URL);
   const submit = async (event) => {
     event.preventDefault();
-
-    const payment = Number(amount);
-
-    if (
-      !Number.isFinite(payment) ||
-      payment <= 0 ||
-      payment > invoice.outstanding
-    ) {
-      setError('Please enter a valid payment amount.');
-      return;
-    }
-
+    if (loading) return;
     setLoading(true);
     setError('');
-
     try {
-      await createPayment({
+      const result = await submitPaymentAttempt({
         invoice_id: invoice.id,
         customer_id: invoice.customerId,
-        amount: payment,
+        amount,
         method,
-        reference: reference || undefined,
-        idempotency_key:
-          `HFL-${invoice.id}-${Date.now()}`,
-      });
-
-      await onDone();
+        reference,
+      }, { scope: API_URL, maxAmount: invoice.outstandingExact, send: createPayment, refresh: onDone });
+      if (result === 'refreshed') alert(t('Previous payment confirmed; no new payment submitted.'));
     } catch (err) {
-      setError(
-        getErrorMessage(err, 'Unable to save payment.')
-      );
+      setError(getErrorMessage(err, 'Unable to save payment.'));
     } finally {
       setLoading(false);
     }
@@ -454,6 +440,7 @@ function PaymentModal({
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
       <form
         onSubmit={submit}
+        noValidate={pending}
         className="bg-white rounded-2xl p-5 w-full max-w-md"
       >
         <div className="flex justify-between items-start">
@@ -465,7 +452,7 @@ function PaymentModal({
             <p className="text-sm text-slate-500 mt-1">
               {invoice.invoiceNo}
               {' · '}
-              {t("Outstanding")} {money(invoice.outstanding)}
+              {t("Outstanding")} {paymentMoney(invoice.outstandingExact)}
             </p>
           </div>
 
@@ -478,16 +465,17 @@ function PaymentModal({
           </button>
         </div>
 
+        {pending && <p role="status" className="mt-2 text-sm text-amber-700">{t("Unresolved payment attempt. Retry with the same details or reconcile payment history before recording another payment.")}</p>}
+
         <label className="block mt-4 text-xs">
           {t("Amount")}
 
           <input
             required
             autoFocus
-            type="number"
-            min="0.01"
-            max={invoice.outstanding}
-            step="0.01"
+            type="text"
+            inputMode="decimal"
+            disabled={loading}
             value={amount}
             onChange={(e) =>
               setAmount(e.target.value)
@@ -500,6 +488,7 @@ function PaymentModal({
           {t("Payment Method")}
 
           <select
+            disabled={loading}
             value={method}
             onChange={(e) =>
               setMethod(e.target.value)
@@ -518,6 +507,7 @@ function PaymentModal({
           {t("Reference")}
 
           <input
+            disabled={loading}
             value={reference}
             onChange={(e) =>
               setReference(e.target.value)
@@ -550,7 +540,7 @@ function PaymentModal({
           >
             {loading
               ? t("Saving...")
-              : t("Save Payment")}
+              : pending ? t("Retry / Check Payment") : t("Save Payment")}
           </button>
         </div>
       </form>
@@ -706,7 +696,7 @@ function StatementModal({
 
           <p><b>${escapeHtml(t("Invoice Total"))}:</b> ${money(invoice.grandTotal)}</p>
           <p><b>${escapeHtml(t("Total Paid"))}:</b> ${money(invoice.paidAmount)}</p>
-          <p><b>${escapeHtml(t("Outstanding"))}:</b> ${money(invoice.outstanding)}</p>
+          <p><b>${escapeHtml(t("Outstanding"))}:</b> ${paymentMoney(invoice.outstandingExact)}</p>
 
           <p>${escapeHtml(t("Thank you for your payment."))}</p>
         </body>
@@ -755,7 +745,7 @@ function StatementModal({
 
           <Stat
             title="Outstanding"
-            value={money(invoice.outstanding)}
+            value={paymentMoney(invoice.outstandingExact)}
           />
         </div>
 
@@ -1089,8 +1079,10 @@ export default function BillingManagement({
       setQuotations(
         getArray(quotationResult).map(normalizeQuotation)
       );
+      return true;
     } catch (error) {
       alert(t(getErrorMessage(error, 'Unable to load billing data.')));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -2231,7 +2223,7 @@ export default function BillingManagement({
                 </td>
 
                 <td className="p-3 text-orange-600">
-                  {money(invoice.outstanding)}
+                  {paymentMoney(invoice.outstandingExact)}
                 </td>
 
                 <td className="p-3">
@@ -2274,7 +2266,8 @@ export default function BillingManagement({
                     <button
                       type="button"
                       disabled={
-                        Number(invoice.outstanding) <= 0
+                        !hasOutstandingPayment(invoice.outstandingExact) &&
+                        !hasPendingPayment(invoice.id, API_URL)
                       }
                       onClick={() =>
                         setPay(invoice)
@@ -2354,8 +2347,9 @@ export default function BillingManagement({
           invoice={pay}
           onClose={() => setPay(null)}
           onDone={async () => {
-            setPay(null);
-            await load();
+            const refreshed = await load();
+            if (refreshed) setPay(null);
+            return refreshed;
           }}
         />
       )}

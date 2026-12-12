@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Calculator, CheckCircle2, History, Printer, Save, Send, Wallet } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { createPayment, getInvoice, updateInvoiceBilling } from '../services/billingApi.js';
+import { API_URL } from '../api/apiClient.js';
+import { hasPendingPayment, submitPaymentAttempt, paymentDecimal, paymentMoney, hasOutstandingPayment } from '../services/paymentRetry.mjs';
 import { formatHflDateTime } from '../utils/dateTime.js';
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
@@ -70,27 +72,30 @@ function SendBillModal({ invoice, onClose }) {
 
 function PaymentBox({ invoice, onDone }) {
   const { t } = useLanguage();
-  const [amount, setAmount] = useState(invoice.outstanding ?? 0);
+  const [amount, setAmount] = useState(paymentDecimal(invoice.outstanding) ?? '');
   const [method, setMethod] = useState('Cash');
   const [reference, setReference] = useState('');
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => setAmount(invoice.outstanding ?? 0), [invoice.outstanding]);
+  useEffect(() => {
+    // Do not replace an unresolved attempt's amount when the invoice refreshes.
+    if (!hasPendingPayment(invoice.id, API_URL)) setAmount(paymentDecimal(invoice.outstanding) ?? '');
+  }, [invoice.id, invoice.outstanding]);
 
+  const pending = hasPendingPayment(invoice.id, API_URL);
   const submit = async (e) => {
     e.preventDefault();
-    if (!(Number(amount) > 0)) return;
+    if (loading) return;
     try {
       setLoading(true);
-      await createPayment({
+      const result = await submitPaymentAttempt({
         invoice_id: invoice.id,
         customer_id: invoice.customer_id ?? invoice.customerId,
-        amount: Number(amount),
+        amount,
         method,
-        reference: reference || undefined,
-        idempotency_key: `HFL-${invoice.id}-${Date.now()}`,
-      });
-      await onDone();
+        reference,
+      }, { scope: API_URL, maxAmount: invoice.outstanding, send: createPayment, refresh: onDone });
+      if (result === 'refreshed') alert(t('Previous payment confirmed; no new payment submitted.'));
       setReference('');
     } catch (error) {
       alert(t(error.message || "Unable to record payment."));
@@ -100,14 +105,15 @@ function PaymentBox({ invoice, onDone }) {
   };
 
   return (
-    <form onSubmit={submit} className="rounded-xl border bg-white p-4">
+    <form onSubmit={submit} noValidate={pending} className="rounded-xl border bg-white p-4">
       <div className="flex items-center gap-2 mb-3"><Wallet size={18} className="text-blue-600" /><h3 className="font-bold">{t("Receive Payment")}</h3></div>
+      {pending && <p role="status" className="mt-2 text-sm text-amber-700">{t("Unresolved payment attempt. Retry with the same details or reconcile payment history before recording another payment.")}</p>}
       <div className="grid md:grid-cols-3 gap-3">
-        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Paid Amount")}</span><input required type="number" min="0.01" max={invoice.outstanding} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full h-10 rounded-lg border px-3" /></label>
-        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Payment Method")}</span><select value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full h-10 rounded-lg border px-3"><option value="Cash">{t("Cash")}</option><option value="Bank Transfer">{t("Bank Transfer")}</option><option>ABA</option><option>ACLEDA</option><option value="Other">{t("Other")}</option></select></label>
-        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Reference")}</span><input value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t("Transaction / receipt")} className="mt-1 w-full h-10 rounded-lg border px-3" /></label>
+        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Paid Amount")}</span><input required type="text" inputMode="decimal" disabled={loading} value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full h-10 rounded-lg border px-3" /></label>
+        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Payment Method")}</span><select disabled={loading} value={method} onChange={(e) => setMethod(e.target.value)} className="mt-1 w-full h-10 rounded-lg border px-3"><option value="Cash">{t("Cash")}</option><option value="Bank Transfer">{t("Bank Transfer")}</option><option>ABA</option><option>ACLEDA</option><option value="Other">{t("Other")}</option></select></label>
+        <label className="block"><span className="text-xs font-semibold text-slate-600">{t("Reference")}</span><input disabled={loading} value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t("Transaction / receipt")} className="mt-1 w-full h-10 rounded-lg border px-3" /></label>
       </div>
-      <div className="mt-3 flex justify-end"><button disabled={loading || !(Number(invoice.outstanding) > 0)} className="h-10 px-4 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">{loading ? t("Saving...") : t("Save Payment")}</button></div>
+      <div className="mt-3 flex justify-end"><button disabled={loading || (!pending && !hasOutstandingPayment(invoice.outstanding))} className="h-10 px-4 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">{loading ? t("Saving...") : pending ? t("Retry / Check Payment") : t("Save Payment")}</button></div>
     </form>
   );
 }
@@ -127,6 +133,7 @@ export default function InvoiceBillDetail() {
     try {
       setLoading(true);
       const data = await getInvoice(id);
+      if (!data || String(data.id) !== String(id)) throw new Error("Unable to verify refreshed invoice.");
       setInvoice(data);
       const snap = data?.pricing_snapshot || {};
       const meta = data?.meta || {};
@@ -148,8 +155,10 @@ export default function InvoiceBillDetail() {
         discount: data?.discount ?? snap.discount ?? meta.discount ?? 0,
         due_date: data?.due_date ?? '',
       });
+      return true;
     } catch (error) {
       setMessage(error.message || 'Unable to load bill.');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -232,7 +241,7 @@ export default function InvoiceBillDetail() {
   const shipping = items.find((x) => x.type === 'shipping') || {};
   const grand = Number(invoice.grand_total ?? 0);
   const paid = Number(invoice.paid_amount ?? 0);
-  const outstanding = Number(invoice.outstanding ?? 0);
+  const outstanding = paymentDecimal(invoice.outstanding);
 
   return (
     <div className="space-y-5">
@@ -353,10 +362,10 @@ export default function InvoiceBillDetail() {
       <section className="grid lg:grid-cols-3 gap-4">
         <div className="rounded-xl border bg-white p-5"><div className="text-xs text-slate-500">{t("Grand Total")}</div><div className="text-2xl font-bold mt-1">{money(grand)}</div></div>
         <div className="rounded-xl border bg-white p-5"><div className="text-xs text-slate-500">{t("Paid")}</div><div className="text-2xl font-bold mt-1 text-emerald-600">{money(paid)}</div></div>
-        <div className="rounded-xl border bg-white p-5"><div className="text-xs text-slate-500">{t("Outstanding")}</div><div className="text-2xl font-bold mt-1 text-orange-600">{money(outstanding)}</div><div className="mt-2 inline-flex items-center gap-1 text-xs font-semibold"><CheckCircle2 size={14} className={outstanding === 0 ? 'text-emerald-600' : 'text-orange-500'} /> {t(invoice.status)}</div></div>
+        <div className="rounded-xl border bg-white p-5"><div className="text-xs text-slate-500">{t("Outstanding")}</div><div className="text-2xl font-bold mt-1 text-orange-600">{paymentMoney(outstanding)}</div><div className="mt-2 inline-flex items-center gap-1 text-xs font-semibold"><CheckCircle2 size={14} className={outstanding === '0.0000' ? 'text-emerald-600' : 'text-orange-500'} /> {t(invoice.status)}</div></div>
       </section>
 
-      {outstanding > 0 && <PaymentBox invoice={invoice} onDone={load} />}
+      {(hasOutstandingPayment(outstanding) || hasPendingPayment(invoice.id, API_URL)) && <PaymentBox key={invoice.id} invoice={invoice} onDone={load} />}
 
       <section className="rounded-xl border bg-white p-5">
         <div className="flex items-center gap-2 mb-4"><History size={18} className="text-blue-600" /><h2 className="font-bold">{t("Payment History")}</h2></div>
