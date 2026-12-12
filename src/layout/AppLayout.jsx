@@ -4,6 +4,7 @@ import Sidebar from "./Sidebar.jsx";
 import Header from "./Header.jsx";
 import Breadcrumb from "./Breadcrumb.jsx";
 import Footer from "./Footer.jsx";
+import RouteContentBoundary from "../components/RouteContentBoundary.jsx";
 
 export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -23,7 +24,9 @@ export default function AppLayout() {
         <main className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6 bg-[#f6f8fb]">
           <div className="max-w-[1600px] mx-auto min-h-full flex flex-col gap-5">
             <Breadcrumb />
-            <Outlet />
+            <RouteContentBoundary>
+              <Outlet />
+            </RouteContentBoundary>
             <div className="mt-auto">
               <Footer />
             </div>

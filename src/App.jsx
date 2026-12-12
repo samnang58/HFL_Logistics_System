@@ -1,60 +1,18 @@
-import React from "react";
+import React, { lazy } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import AppLayout from "./layout/AppLayout.jsx";
+import RouteContentBoundary from "./components/RouteContentBoundary.jsx";
 import PlaceholderPage from "./pages/PlaceholderPage.jsx";
 import Login from "./pages/Login.jsx";
 
-import HflLogisticsHome from "./pages/HflLogisticsHome.jsx";
-import Home from "./pages/Home.jsx";
-import AccountingDashboard from "./pages/accounting/Dashboard.jsx";
-import ApprovalsDashboard from "./pages/approvals/Dashboard.jsx";
-import CrmDashboard from "./pages/crm/Dashboard.jsx";
-import BuyingDashboard from "./pages/buying/Dashboard.jsx";
-import StockDashboard from "./pages/stock/Dashboard.jsx";
-import SellingDashboard from "./pages/selling/Dashboard.jsx";
-import HrDashboard from "./pages/hr/Dashboard.jsx";
 
 import {
   NAV_SECTIONS,
   QUICK_ACTION_ROUTES,
 } from "./data/navigation.js";
 
-import {
-  DataImport,
-  AppUser,
-  CustomerGroup,
-  PricingList,
-  ShippingMode,
-  HFLSettings,
-} from "./pages/ReferencePages.jsx";
 
-import HFLPackage from "./pages/HFLPackageManagement.jsx";
-import HFLPackageDetails from "./pages/HFLPackageDetails.jsx";
-import CustomerManagement from "./pages/CustomerManagement.jsx";
-import Customer360 from "./pages/Customer360.jsx";
-import SalesCustomerOverview from "./pages/SalesCustomerOverview.jsx";
-import CustomerPortal from "./pages/CustomerPortal.jsx";
-import PricingManagement from "./pages/PricingManagement.jsx";
-import PricingBillingControlCenter from "./pages/PricingBillingControlCenter.jsx";
-import ShippingModeManagement from "./pages/ShippingModeManagement.jsx";
-import ShipmentManagement from "./pages/ShipmentManagement.jsx";
-import TrackingManagement from "./pages/TrackingManagement.jsx";
-import ChinaWarehouse from "./pages/ChinaWarehouse.jsx";
-import ChinaApiSync from "./pages/ChinaApiSync.jsx";
-import ChinaCustomerSyncLog from "./pages/ChinaCustomerSyncLog.jsx";
-import TelegramAdminAccess from "./pages/TelegramAdminAccess.jsx";
-import CambodiaWarehouse from "./pages/CambodiaWarehouse.jsx";
-import BillingManagement from "./pages/BillingManagement.jsx";
-import ContainerManagement from "./pages/ContainerManagement.jsx";
-import DeliveryManagement from "./pages/DeliveryManagement.jsx";
-import FinanceControlCenter from "./pages/FinanceControlCenter.jsx";
-import LegacyFinanceArchive from "./pages/LegacyFinanceArchive.jsx";
-import ReportsControlCenter from "./pages/ReportsControlCenter.jsx";
-import StaffSalesPerformance from "./pages/StaffSalesPerformance.jsx";
-import InvoicePrintView from "./pages/InvoicePrintView.jsx";
-import InvoiceBillDetail from "./pages/InvoiceBillDetail.jsx";
-import TestDataManagement from "./pages/TestDataManagement.jsx";
 
 import {
   AuthProvider,
@@ -62,6 +20,46 @@ import {
 } from "./auth/AuthContext.jsx";
 import { canAccessPage } from "./auth/permissions.js";
 
+
+// Keep route modules deferred until their permitted route renders.
+const HflLogisticsHome = lazy(() => import("./pages/HflLogisticsHome.jsx"));
+const Home = lazy(() => import("./pages/Home.jsx"));
+const AccountingDashboard = lazy(() => import("./pages/accounting/Dashboard.jsx"));
+const ApprovalsDashboard = lazy(() => import("./pages/approvals/Dashboard.jsx"));
+const CrmDashboard = lazy(() => import("./pages/crm/Dashboard.jsx"));
+const BuyingDashboard = lazy(() => import("./pages/buying/Dashboard.jsx"));
+const StockDashboard = lazy(() => import("./pages/stock/Dashboard.jsx"));
+const SellingDashboard = lazy(() => import("./pages/selling/Dashboard.jsx"));
+const HrDashboard = lazy(() => import("./pages/hr/Dashboard.jsx"));
+const HFLPackage = lazy(() => import("./pages/HFLPackageManagement.jsx"));
+const HFLPackageDetails = lazy(() => import("./pages/HFLPackageDetails.jsx"));
+const CustomerManagement = lazy(() => import("./pages/CustomerManagement.jsx"));
+const Customer360 = lazy(() => import("./pages/Customer360.jsx"));
+const SalesCustomerOverview = lazy(() => import("./pages/SalesCustomerOverview.jsx"));
+const CustomerPortal = lazy(() => import("./pages/CustomerPortal.jsx"));
+const PricingBillingControlCenter = lazy(() => import("./pages/PricingBillingControlCenter.jsx"));
+const ShippingModeManagement = lazy(() => import("./pages/ShippingModeManagement.jsx"));
+const ShipmentManagement = lazy(() => import("./pages/ShipmentManagement.jsx"));
+const TrackingManagement = lazy(() => import("./pages/TrackingManagement.jsx"));
+const ChinaWarehouse = lazy(() => import("./pages/ChinaWarehouse.jsx"));
+const ChinaApiSync = lazy(() => import("./pages/ChinaApiSync.jsx"));
+const ChinaCustomerSyncLog = lazy(() => import("./pages/ChinaCustomerSyncLog.jsx"));
+const TelegramAdminAccess = lazy(() => import("./pages/TelegramAdminAccess.jsx"));
+const CambodiaWarehouse = lazy(() => import("./pages/CambodiaWarehouse.jsx"));
+const BillingManagement = lazy(() => import("./pages/BillingManagement.jsx"));
+const ContainerManagement = lazy(() => import("./pages/ContainerManagement.jsx"));
+const DeliveryManagement = lazy(() => import("./pages/DeliveryManagement.jsx"));
+const FinanceControlCenter = lazy(() => import("./pages/FinanceControlCenter.jsx"));
+const LegacyFinanceArchive = lazy(() => import("./pages/LegacyFinanceArchive.jsx"));
+const ReportsControlCenter = lazy(() => import("./pages/ReportsControlCenter.jsx"));
+const StaffSalesPerformance = lazy(() => import("./pages/StaffSalesPerformance.jsx"));
+const InvoicePrintView = lazy(() => import("./pages/InvoicePrintView.jsx"));
+const InvoiceBillDetail = lazy(() => import("./pages/InvoiceBillDetail.jsx"));
+const TestDataManagement = lazy(() => import("./pages/TestDataManagement.jsx"));
+const DataImport = lazy(() => import("./pages/ReferencePages.jsx").then((module) => ({ default: module.DataImport })));
+const AppUser = lazy(() => import("./pages/ReferencePages.jsx").then((module) => ({ default: module.AppUser })));
+const CustomerGroup = lazy(() => import("./pages/ReferencePages.jsx").then((module) => ({ default: module.CustomerGroup })));
+const HFLSettings = lazy(() => import("./pages/ReferencePages.jsx").then((module) => ({ default: module.HFLSettings })));
 
 const BUILT_ROUTES = {
   "/hfl-logistics": HflLogisticsHome,
@@ -248,7 +246,9 @@ export default function App() {
           element={
             <div className="min-h-screen bg-slate-50 px-4 py-6">
               <div className="max-w-7xl mx-auto">
-                <CustomerPortal />
+                <RouteContentBoundary>
+                  <CustomerPortal />
+                </RouteContentBoundary>
               </div>
             </div>
           }
