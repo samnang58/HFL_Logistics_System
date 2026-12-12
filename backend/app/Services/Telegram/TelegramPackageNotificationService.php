@@ -175,10 +175,7 @@ class TelegramPackageNotificationService
             if (isset($log) && $log->exists) {
                 $log->update([
                     'status' => 'failed',
-                    'error' => Str::limit(
-                        $error->getMessage(),
-                        2000
-                    ),
+                    'error' => 'Telegram notification failed.',
                 ]);
             }
 
@@ -190,7 +187,7 @@ class TelegramPackageNotificationService
                 ]
             );
 
-            throw $error;
+            throw new \RuntimeException('Telegram notification failed.');
         }
     }
 

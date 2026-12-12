@@ -41,11 +41,20 @@ final class ErpnextOperationalPipeline extends Command
             return self::FAILURE;
         }
             
+        // --check remains a read-only configuration check. Both switches
+        // must explicitly admit any staging fetch or operational promotion.
+        if (!$check && (
+            config('hfl_erpnext_auto.enabled', false) !== true
+            || config('erpnext_sync.enabled', false) !== true
+        )) {
+            $this->error('ERPNext operational integration is disabled.');
+            return self::FAILURE;
+        }
+
         try {
             if (!\App\Services\LegacyErpnextDatabaseGuard::allowed()) {
-                throw new RuntimeException(
-                    'Legacy ERPNext tools require an approved local database configuration.'
-                );
+                $this->error('Legacy ERPNext tools require an approved local database configuration.');
+                return self::FAILURE;
             }
 
             $this->verifyEnvironment();
@@ -96,7 +105,7 @@ final class ErpnextOperationalPipeline extends Command
             }
         } catch (Throwable $e) {
             // Do not log ERPNext response bodies or .env contents.
-            $this->error('PIPELINE STOPPED: '.get_class($e).' ('.preg_replace('/[^A-Za-z0-9 ._:\/-]/', '', $e->getMessage()).')');
+            $this->error('PIPELINE STOPPED: '.get_class($e).'. Review private configuration and diagnostics.');
             Log::error('HFL ERPNext pipeline stopped', ['exception_class' => get_class($e)]);
             return self::FAILURE;
         }
