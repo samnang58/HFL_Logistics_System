@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 
 import apiClient, { API_URL } from '../api/apiClient.js';
-import { hasPendingPayment, submitPaymentAttempt } from '../services/paymentRetry.mjs';
+import { hasPendingPayment, submitPaymentAttempt, paymentDecimal, paymentMoney, hasOutstandingPayment } from '../services/paymentRetry.mjs';
 
 import {
   listInvoices,
@@ -57,6 +57,7 @@ const normalizeInvoice = (x) => ({
   grandTotal: Number(x.grand_total ?? x.grandTotal ?? 0),
   paidAmount: Number(x.paid_amount ?? x.paidAmount ?? 0),
   outstanding: Number(x.outstanding ?? 0),
+  outstandingExact: x.outstanding,
   items: Array.isArray(x.items) ? x.items : [],
 });
 
@@ -405,7 +406,7 @@ function PaymentModal({
 }) {
   const { t } = useLanguage();
   const [amount, setAmount] = useState(
-    String(invoice.outstanding)
+    paymentDecimal(invoice.outstandingExact) ?? ''
   );
 
   const [method, setMethod] = useState('Cash');
@@ -423,10 +424,10 @@ function PaymentModal({
       const result = await submitPaymentAttempt({
         invoice_id: invoice.id,
         customer_id: invoice.customerId,
-        amount: Number(amount),
+        amount,
         method,
         reference,
-      }, { scope: API_URL, maxAmount: invoice.outstanding, send: createPayment, refresh: onDone });
+      }, { scope: API_URL, maxAmount: invoice.outstandingExact, send: createPayment, refresh: onDone });
       if (result === 'refreshed') alert(t('Previous payment confirmed; no new payment submitted.'));
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to save payment.'));
@@ -451,7 +452,7 @@ function PaymentModal({
             <p className="text-sm text-slate-500 mt-1">
               {invoice.invoiceNo}
               {' · '}
-              {t("Outstanding")} {money(invoice.outstanding)}
+              {t("Outstanding")} {paymentMoney(invoice.outstandingExact)}
             </p>
           </div>
 
@@ -472,10 +473,8 @@ function PaymentModal({
           <input
             required
             autoFocus
-            type="number"
-            min="0.01"
-            max={invoice.outstanding}
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             disabled={loading}
             value={amount}
             onChange={(e) =>
@@ -697,7 +696,7 @@ function StatementModal({
 
           <p><b>${escapeHtml(t("Invoice Total"))}:</b> ${money(invoice.grandTotal)}</p>
           <p><b>${escapeHtml(t("Total Paid"))}:</b> ${money(invoice.paidAmount)}</p>
-          <p><b>${escapeHtml(t("Outstanding"))}:</b> ${money(invoice.outstanding)}</p>
+          <p><b>${escapeHtml(t("Outstanding"))}:</b> ${paymentMoney(invoice.outstandingExact)}</p>
 
           <p>${escapeHtml(t("Thank you for your payment."))}</p>
         </body>
@@ -746,7 +745,7 @@ function StatementModal({
 
           <Stat
             title="Outstanding"
-            value={money(invoice.outstanding)}
+            value={paymentMoney(invoice.outstandingExact)}
           />
         </div>
 
@@ -2224,7 +2223,7 @@ export default function BillingManagement({
                 </td>
 
                 <td className="p-3 text-orange-600">
-                  {money(invoice.outstanding)}
+                  {paymentMoney(invoice.outstandingExact)}
                 </td>
 
                 <td className="p-3">
@@ -2267,7 +2266,8 @@ export default function BillingManagement({
                     <button
                       type="button"
                       disabled={
-                        Number(invoice.outstanding) <= 0
+                        !hasOutstandingPayment(invoice.outstandingExact) &&
+                        !hasPendingPayment(invoice.id, API_URL)
                       }
                       onClick={() =>
                         setPay(invoice)
