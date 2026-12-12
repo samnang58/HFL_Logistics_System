@@ -51,6 +51,7 @@ function Lightbox({ images, start = 0, onClose }) {
 
       <img
         src={images[index]}
+        decoding="async"
         alt={`${t("Product")} ${index + 1}`}
         referrerPolicy="no-referrer"
         onClick={(e) => e.stopPropagation()}
@@ -91,6 +92,7 @@ function SafeImg({ src, className, alt }) {
       src={src}
       alt={alt}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
@@ -119,7 +121,7 @@ export function ProductThumb({ images }) {
         className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-200"
         title={`${list.length} ${t("photo(s)")}`}
       >
-        <SafeImg src={list[0]} alt={t("Product")} className="h-full w-full object-cover" />
+        <SafeImg key={list[0]} src={list[0]} alt={t("Product")} className="h-full w-full object-cover" />
         {list.length > 1 && (
           <span className="absolute bottom-0 right-0 rounded-tl bg-black/70 px-1 text-[9px] font-bold text-white">
             +{list.length - 1}
@@ -154,7 +156,7 @@ export function ProductGallery({ images }) {
             onClick={() => setOpenAt(i)}
             className="aspect-square overflow-hidden rounded-xl border border-slate-200"
           >
-            <SafeImg src={src} alt={`${t("Product")} ${i + 1}`} className="h-full w-full object-cover" />
+            <SafeImg key={src} src={src} alt={`${t("Product")} ${i + 1}`} className="h-full w-full object-cover" />
           </button>
         ))}
       </div>
