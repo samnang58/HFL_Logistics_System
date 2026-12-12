@@ -22,7 +22,7 @@ class InvoiceController extends CrudController
     protected string $model = Invoice::class;
 
     protected array $rules = [
-        'quotation_id' => 'nullable|integer',
+        'quotation_id' => 'prohibited',
         'customer_id' => 'required|string',
         'customer_name' => 'nullable|string',
         'status' => 'nullable|string',
@@ -922,6 +922,10 @@ class InvoiceController extends CrudController
 
     public function store(Request $request)
     {
+        if ($request->input('quotation_id') !== null) {
+            return $this->fail('Use quotation acceptance to create a linked invoice.', [], 422);
+        }
+
         $data = $request->validate($this->rules);
 
         $invoice = DB::transaction(function () use ($data) {
@@ -998,8 +1002,8 @@ class InvoiceController extends CrudController
             $invoice->invoice_no =
                 'TMP-INV-' . Str::uuid();
 
-            $invoice->quotation_id =
-                $data['quotation_id'] ?? null;
+            // Quotation links are created only by the acceptance action.
+            $invoice->quotation_id = null;
 
             $invoice->customer_id =
                 $data['customer_id'];

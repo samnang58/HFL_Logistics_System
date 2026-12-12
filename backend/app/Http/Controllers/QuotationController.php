@@ -32,9 +32,19 @@ class QuotationController extends CrudController
         $data = $r->validate($this->rules);
         $this->rejectAcceptedInput($data);
         $data = $this->totals($data);
-        // Number allocation is addressed separately from lifecycle integrity.
-        $data['quotation_no'] = 'HFL-QTN-'.str_pad((string) (Quotation::count() + 1), 6, '0', STR_PAD_LEFT);
-        return $this->ok(Quotation::create($data), 'Created');
+        return DB::transaction(function () use ($data) {
+            $data['quotation_no'] = 'TMP-QTN-'.\Illuminate\Support\Str::uuid();
+            $q = Quotation::create($data);
+            $number = 'HFL-QTN-'.str_pad((string) $q->id, 6, '0', STR_PAD_LEFT);
+            // Legacy numbers are never overwritten. Abort the entire creation
+            // if a pre-existing record has already reserved the new number.
+            if (Quotation::where('quotation_no', $number)->where('id', '<>', $q->id)->exists()) {
+                throw ValidationException::withMessages(['quotation_no' => ['Quotation number collision; reconciliation required.']]);
+            }
+            $q->quotation_no = $number;
+            $q->save();
+            return $this->ok($q->fresh(), 'Created');
+        }, 3);
     }
 
     public function update(Request $r, $id)
