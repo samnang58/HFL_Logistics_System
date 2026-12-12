@@ -33,6 +33,21 @@ class TelegramBotService
             . $method;
     }
 
+    private function request(string $method, array $payload): mixed
+    {
+        // The provider URL contains the bot token; response bodies may also
+        // contain private data. Never chain the original transport exception.
+        try {
+            $response = $this->client()->post($this->endpoint($method), $payload);
+            if (!$response->successful()) {
+                throw new RuntimeException('Telegram HTTP request failed.');
+            }
+            return $response->json();
+        } catch (\Throwable) {
+            throw new RuntimeException('Telegram request failed.');
+        }
+    }
+
     public function sendMessage(
         int|string $chatId,
         string $text,
@@ -47,14 +62,7 @@ class TelegramBotService
             $payload['reply_markup'] = $replyMarkup;
         }
 
-        $response = $this->client()->post(
-            $this->endpoint('sendMessage'),
-            $payload
-        );
-
-        $response->throw();
-
-        $data = $response->json();
+        $data = $this->request('sendMessage', $payload);
 
         if (!is_array($data) || !($data['ok'] ?? false)) {
             throw new RuntimeException(
@@ -91,14 +99,7 @@ class TelegramBotService
             $payload['caption'] = $caption;
         }
 
-        $response = $this->client()->post(
-            $this->endpoint('sendPhoto'),
-            $payload
-        );
-
-        $response->throw();
-
-        $data = $response->json();
+        $data = $this->request('sendPhoto', $payload);
 
         if (!is_array($data) || !($data['ok'] ?? false)) {
             throw new RuntimeException(

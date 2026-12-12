@@ -30,17 +30,21 @@ class TelegramPackageStatusNotificationJob implements ShouldQueue
     public function handle(
         TelegramPackageNotificationService $notifications
     ): void {
-        $package = Package::find($this->packageId);
-
-        if (!$package) {
-            return;
+        try {
+            $package = Package::find($this->packageId);
+            if (!$package) {
+                return;
+            }
+            $notifications->notifyStatusChanged(
+                $package,
+                $this->oldStatus,
+                $this->eventKey
+            );
+        } catch (Throwable) {
+            // Queue workers persist uncaught exceptions in failed_jobs.
+            // Keep retry behavior, but do not retain the original exception.
+            throw new \RuntimeException('Telegram notification failed.');
         }
-
-        $notifications->notifyStatusChanged(
-            $package,
-            $this->oldStatus,
-            $this->eventKey
-        );
     }
 
     public function failed(Throwable $exception): void
@@ -49,7 +53,7 @@ class TelegramPackageStatusNotificationJob implements ShouldQueue
             ->where('event_key', $this->eventKey)
             ->update([
                 'status' => 'failed',
-                'error' => mb_substr($exception->getMessage(), 0, 2000),
+                'error' => 'Telegram notification failed.',
             ]);
     }
 }

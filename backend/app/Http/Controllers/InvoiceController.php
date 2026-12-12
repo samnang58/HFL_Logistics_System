@@ -22,7 +22,7 @@ class InvoiceController extends CrudController
     protected string $model = Invoice::class;
 
     protected array $rules = [
-        'quotation_id' => 'nullable|integer',
+        'quotation_id' => 'prohibited',
         'customer_id' => 'required|string',
         'customer_name' => 'nullable|string',
         'status' => 'nullable|string',
@@ -922,6 +922,10 @@ class InvoiceController extends CrudController
 
     public function store(Request $request)
     {
+        if ($request->input('quotation_id') !== null) {
+            return $this->fail('Use quotation acceptance to create a linked invoice.', [], 422);
+        }
+
         $data = $request->validate($this->rules);
 
         $invoice = DB::transaction(function () use ($data) {
@@ -998,8 +1002,8 @@ class InvoiceController extends CrudController
             $invoice->invoice_no =
                 'TMP-INV-' . Str::uuid();
 
-            $invoice->quotation_id =
-                $data['quotation_id'] ?? null;
+            // Quotation links are created only by the acceptance action.
+            $invoice->quotation_id = null;
 
             $invoice->customer_id =
                 $data['customer_id'];
@@ -1044,8 +1048,36 @@ class InvoiceController extends CrudController
     // GENERATE INVOICE FROM ONE PACKAGE
     // --------------------------------------------------------
 
+    private function validBillingReference($value): bool
+    {
+        return (is_string($value) || is_int($value))
+            && trim((string) $value) !== ''
+            && strlen((string) $value) <= 255;
+    }
+
+    private function lockBillingMatches(string $reference)
+    {
+        // Never compare arbitrary text with a numeric PK: MySQL may coerce it.
+        $numericId = preg_match('/^[1-9][0-9]{0,18}$/D', $reference) === 1
+            && (strlen($reference) < strlen((string) PHP_INT_MAX)
+                || (strlen($reference) === strlen((string) PHP_INT_MAX)
+                    && strcmp($reference, (string) PHP_INT_MAX) <= 0));
+        return Package::query()->where(function ($query) use ($reference, $numericId) {
+            $query->where('package_id', $reference)
+                ->orWhere('hfl_package_code', $reference)
+                ->orWhere('tracking_number', $reference)
+                ->orWhere('china_waybill_number', $reference);
+            if ($numericId) {
+                $query->orWhere('id', (int) $reference);
+            }
+        })->orderBy('id')->lockForUpdate()->limit(2)->get();
+    }
+
     public function fromPackage(Request $request, $packageId)
     {
+        if (!$this->validBillingReference($packageId)) {
+            return $this->fail('Invalid package identifier.', [], 422);
+        }
         $billing = $request->validate([
             'final_cbm' => 'nullable|numeric|min:0',
             'final_weight' => 'nullable|numeric|min:0',
@@ -1064,33 +1096,20 @@ class InvoiceController extends CrudController
             $packageId,
             $billing
         ) {
-            // 1. Find package.
-            $package = Package::with([
-                'customer',
-                'containers.shipment',
-            ])
-                ->where(function ($query) use ($packageId) {
-                    $query
-                        ->where('id', $packageId)
-                        ->orWhere('package_id', $packageId)
-                        ->orWhere(
-                            'hfl_package_code',
-                            $packageId
-                        )
-                        ->orWhere(
-                            'tracking_number',
-                            $packageId
-                        )
-                        ->orWhere(
-                            'china_waybill_number',
-                            $packageId
-                        );
-                })
-                ->firstOrFail();
+            // Lock before eager loading or establishing an invoice read snapshot.
+            $matches = $this->lockBillingMatches((string) $packageId);
+            if ($matches->isEmpty()) {
+                return $this->fail('Package not found.', [], 404);
+            }
+            if ($matches->count() !== 1) {
+                return $this->fail('Ambiguous package identifier. Reconcile package identifiers before billing.', [], 409);
+            }
+            $package = $matches->first();
+            $package->load(['customer', 'containers.shipment']);
 
             // 2. Prevent duplicate ACTIVE invoice.
             // Void invoices do not block new billing.
-            $existingInvoice = Invoice::query()
+            $existingInvoices = Invoice::query()
                 ->where('is_test', false)
                 ->whereNotIn('status', [
                     'Void',
@@ -1098,7 +1117,7 @@ class InvoiceController extends CrudController
                     'Cancelled',
                 ])
                 ->lazyById(250)
-                ->first(function ($invoice) use ($package) {
+                ->filter(function ($invoice) use ($package) {
                     $items = is_array($invoice->items)
                         ? $invoice->items
                         : [];
@@ -1110,8 +1129,15 @@ class InvoiceController extends CrudController
                                 $item['package_id'] ?? ''
                             ) === (string) $package->id
                     );
-                });
+                })->take(2)->collect();
 
+            if ($existingInvoices->count() > 1) {
+                return $this->fail('Multiple active invoice links require reconciliation.', [], 409);
+            }
+            $existingInvoice = $existingInvoices->first();
+            if ($existingInvoice && (string) $existingInvoice->customer_id !== (string) $package->customer_id) {
+                return $this->fail('Invoice package ownership requires reconciliation.', [], 409);
+            }
             if ($existingInvoice) {
                 if (!in_array(
                     (string) $package->status,
@@ -1911,6 +1937,12 @@ class InvoiceController extends CrudController
             'due_date' => 'nullable|date',
         ]);
 
+        foreach ($data['package_ids'] as $reference) {
+            if (!$this->validBillingReference($reference)) {
+                return $this->fail('Invalid package identifier.', [], 422);
+            }
+        }
+
         $ids = array_values(
             array_unique(
                 array_map(
@@ -1932,6 +1964,25 @@ class InvoiceController extends CrudController
         DB::beginTransaction();
 
         try {
+            // All package locks must precede the first non-locking invoice read.
+            // Keep the original input order for fee allocation, but acquire the
+            // lookup locks in a stable reference order. Aliases are checked by PK.
+            $lockRefs = $ids;
+            sort($lockRefs, SORT_STRING);
+            $resolved = [];
+            foreach ($lockRefs as $reference) {
+                $matches = $this->lockBillingMatches($reference);
+                if ($matches->count() !== 1) {
+                    DB::rollBack();
+                    return $this->fail('Package identifier is missing or ambiguous.', [], $matches->isEmpty() ? 422 : 409);
+                }
+                $key = (string) $matches->first()->id;
+                if (isset($resolved[$key])) {
+                    DB::rollBack();
+                    return $this->fail('Select different packages, not aliases of the same package.', [], 422);
+                }
+                $resolved[$key] = true;
+            }
             $created = [];
 
             foreach ($ids as $index => $packageId) {
