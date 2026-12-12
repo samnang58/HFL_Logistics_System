@@ -120,15 +120,27 @@ class CustomerController extends CrudController
 
         // Global summaries use the same visibility scope, not the current page.
         // Opt-in pagination callers receive these extra fields; legacy arrays do not change.
-        $summary = (clone $query)->toBase()->selectRaw(
-            "COUNT(*) AS total, "
+        // Compute global totals and group choices in one database round trip.
+        // Empty group names contribute to totals, but not to the group choices.
+        $groupSummaries = (clone $query)->toBase()->selectRaw(
+            "COALESCE(customer_group, 'General') AS group_name, "
+            . "COUNT(*) AS total, "
             . "COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, 'Active')) = 'active' THEN 1 ELSE 0 END), 0) AS active, "
             . "COALESCE(SUM(CASE WHEN TRIM(COALESCE(company_name, '')) <> '' THEN 1 ELSE 0 END), 0) AS companies"
-        )->first();
-        $groups = (clone $query)->toBase()
-            ->selectRaw("COALESCE(customer_group, 'General') AS group_name")
-            ->distinct()->orderBy('group_name')->pluck('group_name')
-            ->filter(fn ($group) => $group !== '')->values()->all();
+        )->groupByRaw("COALESCE(customer_group, 'General')")
+            ->orderBy('group_name')->get();
+        $summary = (object) [
+            'total' => 0, 'active' => 0, 'companies' => 0,
+        ];
+        $groups = [];
+        foreach ($groupSummaries as $group) {
+            $summary->total += (int) $group->total;
+            $summary->active += (int) $group->active;
+            $summary->companies += (int) $group->companies;
+            if ($group->group_name !== '') {
+                $groups[] = $group->group_name;
+            }
+        }
 
         $search = trim($data['search'] ?? '');
         if ($search !== '') {
