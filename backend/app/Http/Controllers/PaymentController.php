@@ -46,8 +46,13 @@ class PaymentController extends CrudController {
 
     public function store(Request $r){
         $d=$r->validate($this->rules);
+        $units = \App\Support\PaymentDecimal::units($d['amount']);
+        if ($units === null || $units === 0) {
+            return $this->fail('Payment amount must be positive and representable to four decimal places.', ['amount' => ['Invalid payment precision or range.']], 422);
+        }
+        $d['amount'] = \App\Support\PaymentDecimal::format($units);
         try {
-            return DB::transaction(function()use($d){
+            return DB::transaction(function()use($d, $units){
                 // Lock the invoice before reading the key so retries for this
                 // invoice see the payment committed by the preceding request.
                 $inv=Invoice::where('is_test', false)->lockForUpdate()->findOrFail($d['invoice_id']);
@@ -58,16 +63,27 @@ class PaymentController extends CrudController {
                 if (in_array(strtolower(trim((string) $inv->status)), ['cancelled', 'void', 'voided'], true)) {
                     return $this->fail('Payment cannot be recorded against a cancelled or void invoice.', [], 422);
                 }
-                if ((float) $inv->outstanding <= 0) {
+                // Read persisted decimals before model casts or arithmetic.
+                $out = \App\Support\PaymentDecimal::units($inv->getRawOriginal('outstanding'));
+                $paid = \App\Support\PaymentDecimal::units($inv->getRawOriginal('paid_amount'));
+                $total = \App\Support\PaymentDecimal::units($inv->getRawOriginal('grand_total'));
+                if ($out === null || $paid === null || $total === null || $paid > $total || $total - $paid !== $out) {
+                    return $this->fail('Invoice balances require reconciliation before payment.', [], 422);
+                }
+                if ($out === 0) {
                     return $this->fail('Invoice is already fully paid.', [], 422);
                 }
                 if (!empty($d['customer_id']) && (string) $d['customer_id'] !== (string) $inv->customer_id) {
                     return $this->fail('Customer does not match the invoice.', ['customer_id' => ['Customer mismatch.']], 422);
                 }
                 $d['customer_id'] = $inv->customer_id;
-                $amount=(float)$d['amount'];
-                $out=(float)$inv->outstanding;
-                if($amount>$out+0.0001) return $this->fail('Payment exceeds outstanding balance',['amount'=>['Maximum payment is '.$out]],422);
+                $amount = $d['amount'];
+                if ($units > $out) {
+                    return $this->fail('Payment exceeds outstanding balance', ['amount' => ['Maximum payment is '.\App\Support\PaymentDecimal::format($out)]], 422);
+                }
+                $newPaid = $paid + $units;
+                $newOutstanding = $out - $units;
+                $fullyPaid = $newOutstanding === 0;
                 // Validate all linked package IDs before posting financial records.
                 $items = is_array($inv->items) ? $inv->items : [];
                 $packageIds = [];
@@ -111,9 +127,9 @@ class PaymentController extends CrudController {
                 $p->payment_no='HFL-PAY-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
                 $p->receipt_no='HFL-RCP-'.str_pad((string)$p->id,6,'0',STR_PAD_LEFT);
                 $p->save();
-                $inv->paid_amount=(float)$inv->paid_amount+$amount;
-                $inv->outstanding=max(0,(float)$inv->grand_total-(float)$inv->paid_amount);
-                $inv->status=$inv->outstanding==0?'Paid':'Partially Paid';
+                $inv->paid_amount = \App\Support\PaymentDecimal::format($newPaid);
+                $inv->outstanding = \App\Support\PaymentDecimal::format($newOutstanding);
+                $inv->status = $fullyPaid ? 'Paid' : 'Partially Paid';
                 $inv->save();
 
                 $in=Income::create([
@@ -131,7 +147,6 @@ class PaymentController extends CrudController {
                         continue;
                     }
 
-                    $fullyPaid=(float)$inv->outstanding <= 0.0001;
                     $nextStatus=$fullyPaid?'Ready for Delivery':'Partially Paid';
 
                     if((string)$pkg->status === $nextStatus) {
@@ -177,7 +192,7 @@ class PaymentController extends CrudController {
             && (string) $payment->idempotency_key === (string) $request['idempotency_key']
             && (string) $payment->invoice_id === (string) $invoice->id
             && (string) $payment->customer_id === (string) $invoice->customer_id
-            && (float) $payment->amount === (float) $request['amount']
+            && \App\Support\PaymentDecimal::units($payment->getRawOriginal('amount')) === \App\Support\PaymentDecimal::units($request['amount'])
             && (string) $payment->method === (string) $request['method']
             && (string) ($payment->reference ?? '') === (string) ($request['reference'] ?? '')
             && (!isset($request['customer_id']) || (string) $request['customer_id'] === (string) $payment->customer_id);
