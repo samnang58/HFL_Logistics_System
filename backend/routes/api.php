@@ -94,6 +94,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/settings/data-export.xlsx', \App\Http\Controllers\DataExportController::class)
             ->middleware('super-admin');
 
+        Route::get('/settings/company-profile', [\App\Http\Controllers\CompanySettingsController::class, 'show'])
+            ->middleware('super-admin');
+        Route::put('/settings/company-profile', [\App\Http\Controllers\CompanySettingsController::class, 'update'])
+            ->middleware('super-admin');
+
         Route::post('/telegram/admin/link-code', [
             TelegramAdminLinkController::class,
             'createCode',
