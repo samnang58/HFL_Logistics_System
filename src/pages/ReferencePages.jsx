@@ -5,6 +5,9 @@ import PrintPackageModal from './PrintPackageModal.jsx';
 import userApi from '../services/userApi.js';
 import StaffAvatar from '../components/StaffAvatar.jsx';
 import WarehouseManagement from './WarehouseManagement.jsx';
+import DataExportCenter from '../components/DataExportCenter.jsx';
+import CompanySettingsPanel from '../components/CompanySettingsPanel.jsx';
+import apiClient from '../api/apiClient.js';
 import { formatHflDateTime } from '../utils/dateTime.js';
 
 const cn=(...x)=>x.filter(Boolean).join(' ');
@@ -544,17 +547,22 @@ export function ShippingMode(){return <Page icon={Truck} title="Shipping Mode" s
 
 export function HFLSettings(){
   const [activeTab,setActiveTab]=useState('General');
-  const [saved,setSaved]=useState(false);
+  const [canExport,setCanExport]=useState(false);
+  React.useEffect(()=>{
+    let live=true;
+    apiClient.get('/auth/me').then(response=>{
+      const payload=response?.data ?? response;
+      const user=payload?.user ?? payload?.data ?? payload;
+      if(live) setCanExport(user?.role==='Super Admin');
+    }).catch(()=>{if(live) setCanExport(false);});
+    return ()=>{live=false;};
+  },[]);
 
   const tabs=[
     'General','Company','Warehouse','Shipping','Pricing',
-    'Tracking','Notifications','Integrations','Security','System'
+    'Tracking','Notifications','Integrations','Security','System',
+    ...(canExport ? ['Data Export'] : [])
   ];
-
-  const handleSave=()=>{
-    setSaved(true);
-    setTimeout(()=>setSaved(false),2000);
-  };
 
   return (
     <Page
@@ -582,176 +590,8 @@ export function HFLSettings(){
           ))}
         </div>
 
-        {activeTab==='General' && (
-          <>
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 p-3">
-              <Stat icon={Building2} title="Company Profile" value="HFL Logistics Co., Ltd." color="blue" delta="Configured"/>
-              <Stat icon={Building2} title="Warehouses" value="3 Warehouses" color="green" delta="Active"/>
-              <Stat icon={Truck} title="Shipping Modes" value="5 Modes" color="blue" delta="Configured"/>
-              <Stat icon={CircleDollarSign} title="Pricing Rules" value="48 Price Items" color="green" delta="Active"/>
-            </div>
-
-            <div className="grid lg:grid-cols-5 gap-4 p-4">
-
-              <div className="lg:col-span-3 bg-white border rounded-xl p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold">⚙️ General Information</h3>
-                    <p className="text-xs text-slate-400">
-                      Basic system information and company details
-                    </p>
-                  </div>
-
-                  <Button primary icon={Save} onClick={handleSave}>
-                    {saved ? 'Saved' : 'Save Changes'}
-                  </Button>
-                </div>
-
-                <div className="grid md:grid-cols-2 gap-4 mt-5">
-                  <div>
-                    <label className="text-xs">Company Name *</label>
-                    <input
-                      className="mt-1 w-full h-10 border rounded-lg px-3"
-                      value="HIGH FAST LOGISTICS CO., LTD."
-                      readOnly
-                    />
-
-                    <label className="text-xs block mt-4">
-                      Company Code *
-                    </label>
-                    <input
-                      className="mt-1 w-full h-10 border rounded-lg px-3"
-                      value="HFL"
-                      readOnly
-                    />
-
-                    <label className="text-xs block mt-4">
-                      Company Logo
-                    </label>
-                    <div className="h-28 mt-2 rounded-lg bg-slate-50 flex items-center justify-center text-blue-600 font-bold text-xl text-center">
-                      HFL<br/>
-                      <small>HIGH FAST LOGISTICS</small>
-                    </div>
-                  </div>
-
-                  <div>
-                    <Select label="Default Language">English</Select>
-
-                    <div className="mt-3">
-                      <Select label="Default Currency">
-                        USD - US Dollar
-                      </Select>
-                    </div>
-
-                    <div className="mt-3">
-                      <Select label="Time Zone">
-                        (GMT+07:00) Phnom Penh
-                      </Select>
-                    </div>
-
-                    <div className="mt-3">
-                      <Select label="Date Format">
-                        YYYY-MM-DD
-                      </Select>
-                    </div>
-
-                    <div className="mt-3">
-                      <Select label="Time Format">
-                        24-hour (HH:mm)
-                      </Select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:col-span-2 bg-white border rounded-xl p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold">⚙️ System Preferences</h3>
-                    <p className="text-xs text-slate-400">
-                      Configure system behavior and default settings
-                    </p>
-                  </div>
-
-                  <Button primary>Save Changes</Button>
-                </div>
-
-                {[
-                  'Enable Email Notifications',
-                  'Enable SMS Notifications',
-                  'Auto-generate Tracking Number',
-                  'Require Approval for Pricing Changes',
-                  'Enable Customer Self-Registration',
-                  'Enable Maintenance Mode'
-                ].map((x,i)=>(
-                  <div
-                    className="flex items-center justify-between py-3 border-b last:border-0"
-                    key={x}
-                  >
-                    <div>
-                      <b className="text-sm">{x}</b>
-                      <p className="text-xs text-slate-400">
-                        {[
-                          'Send email notifications for important events',
-                          'Send SMS notifications for tracking updates',
-                          'Automatically generate tracking numbers for new packages',
-                          'Require admin approval for pricing modifications',
-                          'Allow customers to register accounts',
-                          'Temporarily disable system for maintenance'
-                        ][i]}
-                      </p>
-                    </div>
-
-                    <div className={cn(
-                      'w-10 h-6 rounded-full p-0.5',
-                      i<3 ? 'bg-blue-600' : 'bg-slate-300'
-                    )}>
-                      <div className="w-5 h-5 bg-white rounded-full ml-auto"/>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid lg:grid-cols-2 gap-4 p-4 pt-0">
-              <div className="bg-white border rounded-xl p-4">
-                <h3 className="font-bold">📞 Contact Information</h3>
-
-                <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
-                  <p>
-                    <Mail size={15} className="inline mr-2 text-blue-600"/>
-                    info@hfl.com
-                  </p>
-
-                  <p>
-                    <Globe2 size={15} className="inline mr-2 text-blue-600"/>
-                    https://www.hfl.com
-                  </p>
-
-                  <p>
-                    <Phone size={15} className="inline mr-2 text-blue-600"/>
-                    +855 12 345 678
-                  </p>
-
-                  <p>
-                    <MapPin size={15} className="inline mr-2 text-blue-600"/>
-                    Phnom Penh, Cambodia
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-white border rounded-xl p-4">
-                <h3 className="font-bold">🛠 Quick Actions</h3>
-
-                <div className="grid grid-cols-2 gap-2 mt-4">
-                  <Button icon={RefreshCw}>Clear Cache</Button>
-                  <Button icon={Database}>Backup Database</Button>
-                  <Button icon={FileSpreadsheet}>View System Logs</Button>
-                  <Button icon={RotateCcw}>Restore Database</Button>
-                </div>
-              </div>
-            </div>
-          </>
+        {['General','Company'].includes(activeTab) && (
+          <CompanySettingsPanel tab={activeTab} canManage={canExport} onCompany={()=>setActiveTab('Company')} />
         )}
 
         {activeTab==='Warehouse' && (
@@ -760,7 +600,9 @@ export function HFLSettings(){
           </div>
         )}
 
-        {!['General','Warehouse'].includes(activeTab) && (
+        {activeTab==='Data Export' && canExport && <DataExportCenter />}
+
+        {!['General','Company','Warehouse','Data Export'].includes(activeTab) && (
           <div className="p-10">
             <div className="max-w-xl mx-auto text-center">
               <div className="w-16 h-16 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
