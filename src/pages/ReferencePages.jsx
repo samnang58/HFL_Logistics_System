@@ -5,6 +5,8 @@ import PrintPackageModal from './PrintPackageModal.jsx';
 import userApi from '../services/userApi.js';
 import StaffAvatar from '../components/StaffAvatar.jsx';
 import WarehouseManagement from './WarehouseManagement.jsx';
+import DataExportCenter from '../components/DataExportCenter.jsx';
+import apiClient from '../api/apiClient.js';
 import { formatHflDateTime } from '../utils/dateTime.js';
 
 const cn=(...x)=>x.filter(Boolean).join(' ');
@@ -545,10 +547,21 @@ export function ShippingMode(){return <Page icon={Truck} title="Shipping Mode" s
 export function HFLSettings(){
   const [activeTab,setActiveTab]=useState('General');
   const [saved,setSaved]=useState(false);
+  const [canExport,setCanExport]=useState(false);
+  React.useEffect(()=>{
+    let live=true;
+    apiClient.get('/auth/me').then(response=>{
+      const payload=response?.data ?? response;
+      const user=payload?.user ?? payload?.data ?? payload;
+      if(live) setCanExport(user?.role==='Super Admin');
+    }).catch(()=>{if(live) setCanExport(false);});
+    return ()=>{live=false;};
+  },[]);
 
   const tabs=[
     'General','Company','Warehouse','Shipping','Pricing',
-    'Tracking','Notifications','Integrations','Security','System'
+    'Tracking','Notifications','Integrations','Security','System',
+    ...(canExport ? ['Data Export'] : [])
   ];
 
   const handleSave=()=>{
@@ -760,7 +773,9 @@ export function HFLSettings(){
           </div>
         )}
 
-        {!['General','Warehouse'].includes(activeTab) && (
+        {activeTab==='Data Export' && canExport && <DataExportCenter />}
+
+        {!['General','Warehouse','Data Export'].includes(activeTab) && (
           <div className="p-10">
             <div className="max-w-xl mx-auto text-center">
               <div className="w-16 h-16 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
