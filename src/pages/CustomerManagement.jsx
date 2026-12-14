@@ -1,3 +1,4 @@
+import { downloadAllCustomersExcel } from '../services/customerExcelExport.mjs';
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -370,6 +371,27 @@ export default function CustomerManagement() {
   const [listError, setListError] = useState('');
   const [salesUsers, setSalesUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
+  const [exportingCustomers, setExportingCustomers] = useState(false);
+  const exportBusyRef = React.useRef(false);
+
+  async function exportCustomers() {
+    if (exportBusyRef.current || currentUser?.role !== 'Super Admin') return;
+    exportBusyRef.current = true;
+    setExportingCustomers(true);
+    setErrorMessage('');
+    try {
+      await downloadAllCustomersExcel();
+    } catch (error) {
+      setErrorMessage(error?.status === 422
+        ? 'Customer export exceeds the supported size. No partial file was downloaded.'
+        : error?.status === 429
+          ? 'Too many customer exports. Please try again shortly.'
+          : 'Customer Excel export failed. Please try again.');
+    } finally {
+      exportBusyRef.current = false;
+      setExportingCustomers(false);
+    }
+  }
   const [customerPrefixes, setCustomerPrefixes] = useState(['HFL', 'SDL']);
   const [newCustomerPrefix, setNewCustomerPrefix] = useState('');
   const [prefixSaving, setPrefixSaving] = useState(false);
@@ -818,13 +840,26 @@ export default function CustomerManagement() {
             </div>
           </div>
 
-          <Button
-            variant="primary"
-            onClick={openCreate}
-          >
-            <Plus size={17} />
-            {t("Add Customer")}
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {currentUser?.role === 'Super Admin' && (
+              <button
+                type="button"
+                onClick={exportCustomers}
+                disabled={exportingCustomers}
+                aria-busy={exportingCustomers}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" />
+                </svg>
+                {t(exportingCustomers ? 'Exporting Excel...' : 'Export Excel')}
+              </button>
+            )}
+            <Button variant="primary" onClick={openCreate}>
+              <Plus size={17} />
+              {t("Add Customer")}
+            </Button>
+          </div>
         </div>
 
         {/* Messages */}
