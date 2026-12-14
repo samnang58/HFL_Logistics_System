@@ -171,6 +171,9 @@ Route::prefix('v1')->group(function () {
             ->middleware(['super-admin', 'throttle:hfl-customer-prefix']);
 
         Route::middleware('permission:customers.view')->group(function () {
+            Route::get('/customers/export.xlsx', \App\Http\Controllers\CustomerExcelExportController::class)
+                ->middleware('super-admin');
+
             Route::apiResource('customers', CustomerController::class)
                 ->only(['index', 'show']);
 
